@@ -30,7 +30,10 @@ class device_impl_t
   device_impl_t(net_context_t context_, attr_t attr_);
   virtual ~device_impl_t();
   virtual endpoint_t alloc_endpoint_impl(endpoint_t::attr_t attr) = 0;
-  virtual mr_t register_memory_impl(void* buffer, size_t size) = 0;
+  // With allow_fail, a failed registration returns an empty mr_t instead of
+  // asserting.
+  virtual mr_t register_memory_impl(void* buffer, size_t size,
+                                    bool allow_fail) = 0;
   virtual void deregister_memory_impl(mr_impl_t* mr) = 0;
   virtual uint64_t get_rkey(mr_impl_t* mr) = 0;
   virtual size_t poll_comp_impl(net_status_t* p_statuses, size_t max_polls) = 0;

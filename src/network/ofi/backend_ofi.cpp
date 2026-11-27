@@ -369,7 +369,8 @@ endpoint_t ofi_device_impl_t::alloc_endpoint_impl(endpoint_t::attr_t attr)
   return ret;
 }
 
-mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size)
+mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size,
+                                             bool allow_fail)
 {
   uint64_t rdma_key;
   if (ofi_domain_attr->mr_mode & FI_MR_PROV_KEY) {
@@ -414,6 +415,24 @@ mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size)
   struct fid_mr* ofi_mr;
   {
     ofi_lock_guard_t lock_guard(ofi_lock_mode, LCI_NET_LOCK_MR, lock);
+    if (allow_fail) {
+      int err = fi_mr_regattr(ofi_domain, &mr_attr, 0, &ofi_mr);
+      if (err == 0 && (ofi_domain_attr->mr_mode & FI_MR_ENDPOINT)) {
+        err = fi_mr_bind(ofi_mr, &ofi_ep->fid, 0);
+        if (err == 0) err = fi_mr_enable(ofi_mr);
+        if (err != 0) FI_SAFECALL(fi_close(&ofi_mr->fid));
+      }
+      if (err != 0) {
+        LCI_Log(LOG_INFO, "mr",
+                "register_memory_impl(%p, %lu): Failed to register memory: "
+                "%s\n",
+                buffer, size, fi_strerror(err < 0 ? -err : err));
+        delete static_cast<ofi_mr_impl_t*>(ret.p_impl);
+        return mr_t();
+      }
+      static_cast<ofi_mr_impl_t*>(ret.p_impl)->ofi_mr = ofi_mr;
+      return ret;
+    }
     FI_SAFECALL(fi_mr_regattr(ofi_domain, &mr_attr, 0, &ofi_mr));
 
     // FI_SAFECALL(fi_mr_reg(
