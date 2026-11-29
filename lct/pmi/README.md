@@ -62,6 +62,10 @@ Rank 0 checks that the socket is bound to the endpoint port and then listens on
 it. LCT does not close the socket; the caller may close it once initialization
 returns. Other ranks ignore `LCT_MASTER_FD`.
 
+`lct.h` defines `LCT_PMI_HAS_MASTER_FD` when LCT supports this. An older LCT
+ignores `LCT_MASTER_FD` and binds the port itself, so a caller built against
+a header without the macro should close its socket before initializing.
+
 Endpoint variables are intentionally not mixed across prefixes. For example,
 `LCT_MASTER_ADDR` plus `MASTER_PORT` is rejected rather than treated as a valid
 pair. `MASTER_ADDR`/`MASTER_PORT` is only a compatibility fallback; torchrun may
