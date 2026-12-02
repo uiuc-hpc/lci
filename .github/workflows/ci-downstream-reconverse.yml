@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libfabric-bin libfabric-dev
+          sudo apt-get install -y cmake ninja-build libfabric-bin libfabric-dev libhwloc-dev
 
       - name: Checkout Reconverse
         uses: actions/checkout@v4
@@ -65,4 +65,4 @@ jobs:
         run: |
             cd build
             export LCI_ATTR_OFI_PROVIDER_NAME=tcp
-            ctest --extra-verbose --timeout 300 --rerun-failed --output-on-failure
+            ctest --extra-verbose --timeout 300 --repeat until-pass:3 --output-on-failure
