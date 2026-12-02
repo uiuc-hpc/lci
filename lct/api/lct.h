@@ -193,6 +193,8 @@ LCT_API void LCT_pmi_barrier();
 LCT_API void LCT_pmi_finalize();
 #define LCT_PMI_HAS_ABORT 1
 LCT_API void LCT_pmi_abort(int exit_code, const char* msg);
+// The TCP backend honors LCT_MASTER_FD (see lct/pmi/README.md).
+#define LCT_PMI_HAS_MASTER_FD 1
 
 // Args Parsing
 typedef void* LCT_args_parser_t;
