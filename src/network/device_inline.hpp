@@ -67,7 +67,7 @@ inline mr_t device_impl_t::register_memory(void* address, size_t size)
       size > 0) {
     mr = rcache_handle->get(address, size);
   } else {
-    mr = register_memory_impl(address, size);
+    mr = register_memory_impl(address, size, false);
     mr.p_impl->device = device;
     mr.p_impl->address = address;
     mr.p_impl->size = size;
