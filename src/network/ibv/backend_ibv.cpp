@@ -467,16 +467,23 @@ ibv_endpoint_impl_t::ibv_endpoint_impl_t(device_t device_, attr_t attr_)
   }
   p_ibv_device->qp2rank_map.add_qps(ib_qps, &qp_remaining_slots);
 
-  // Modify QP states to INIT
-  struct bootstrap_data_t {
-    int source_rank;
-    int target_rank;
+  // Each rank publishes one blob: header, then the qp_num of its QP to each
+  // peer. Receiver r takes qp_num[r] from every sender's blob.
+  struct bootstrap_header_t {
     int uid;
-    uint32_t qp_num;
     uint16_t lid;
     char wgid[ibv_detail::WIRE_GID_NBYTES + 1];
   };
-  std::vector<bootstrap_data_t> bootstrap_datav_in(get_rank_n());
+  bootstrap_header_t header;
+  memset(&header, 0, sizeof(header));
+  header.uid = this->attr.uid;
+  header.lid = p_net_context->ib_port_attr.lid;
+  ibv_detail::gid_to_wire_gid(&p_net_context->ib_gid, header.wgid);
+  const size_t blob_size = sizeof(header) + get_rank_n() * sizeof(uint32_t);
+  std::vector<char> blob_in(blob_size);
+  memcpy(blob_in.data(), &header, sizeof(header));
+
+  // Modify QP states to INIT
   for (int i = 0; i < get_rank_n(); ++i) {
     struct ibv_qp_attr mod_attr;
     memset(&mod_attr, 0, sizeof(mod_attr));
@@ -491,37 +498,26 @@ ibv_endpoint_impl_t::ibv_endpoint_impl_t(device_t device_, attr_t attr_)
     int rc = ibv_modify_qp(ib_qps[i], &mod_attr, flags);
     LCI_Assert(rc == 0, "Failed to modify QP to INIT\n");
 
-    char wgid[ibv_detail::WIRE_GID_NBYTES + 1];
-    memset(wgid, 0, sizeof(wgid));
-    ibv_detail::gid_to_wire_gid(&p_net_context->ib_gid, wgid);
-
-    bootstrap_data_t data;
-    data.source_rank = get_rank_me();
-    data.target_rank = i;
-    data.uid = this->attr.uid;
-    data.qp_num = ib_qps[i]->qp_num;
-    data.lid = p_net_context->ib_port_attr.lid;
-    memcpy(data.wgid, wgid, sizeof(wgid));
-    bootstrap_datav_in[i] = data;
+    uint32_t qp_num = ib_qps[i]->qp_num;
+    memcpy(blob_in.data() + sizeof(header) + i * sizeof(uint32_t), &qp_num,
+           sizeof(qp_num));
   }
 
-  std::vector<bootstrap_data_t> bootstrap_datav_out(get_rank_n());
-  bootstrap::alltoall(bootstrap_datav_in.data(), bootstrap_datav_out.data(),
-                      sizeof(bootstrap_data_t));
+  std::vector<char> blob_out(blob_size * get_rank_n());
+  bootstrap::allgather(blob_in.data(), blob_out.data(), blob_size);
   // Modify QP states to RTR and RTS
   for (int i = 0; i < get_rank_n(); ++i) {
-    bootstrap_data_t data = bootstrap_datav_out[i];
-    LCI_Assert(data.source_rank == i,
-               "Unexpected source rank %d, expected %d\n", data.source_rank, i);
-    LCI_Assert(data.target_rank == get_rank_me(),
-               "Unexpected target rank %d, expected %d\n", data.target_rank,
-               get_rank_me());
-    LCI_Assert(data.uid == this->attr.uid, "Unexpected uid %d, expected %d\n",
-               data.uid, this->attr.uid);
-    uint32_t dest_qpn = data.qp_num;
-    uint16_t dest_lid = data.lid;
+    const char* blob = blob_out.data() + i * blob_size;
+    bootstrap_header_t peer;
+    memcpy(&peer, blob, sizeof(peer));
+    LCI_Assert(peer.uid == this->attr.uid, "Unexpected uid %d, expected %d\n",
+               peer.uid, this->attr.uid);
+    uint32_t dest_qpn;
+    memcpy(&dest_qpn, blob + sizeof(peer) + get_rank_me() * sizeof(uint32_t),
+           sizeof(dest_qpn));
+    uint16_t dest_lid = peer.lid;
     union ibv_gid gid;
-    ibv_detail::wire_gid_to_gid(data.wgid, &gid);
+    ibv_detail::wire_gid_to_gid(peer.wgid, &gid);
 
     struct ibv_qp_attr mod_attr;
     memset(&mod_attr, 0, sizeof(mod_attr));

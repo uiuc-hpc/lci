@@ -121,46 +121,5 @@ void allgather(const void* sendbuf, void* recvbuf, size_t size)
   }
   LCI_Log(LOG_INFO, "bootstrap", "Bootstrap round %d done\n", round);
 }
-
-void alltoall(const void* sendbuf, void* recvbuf, size_t size)
-{
-  int round = g_next_round++;
-
-  if (device_to_bootstrap.is_empty() ||
-      !internal_config::enable_bootstrap_lci) {
-    LCI_Log(LOG_INFO, "bootstrap", "Bootstrap round %d with LCT PMI\n", round);
-    // use LCT pmi wrapper
-    for (int i = 0; i < rank_n; i++) {
-      char key[LCT_PMI_STRING_LIMIT];
-      char value[LCT_PMI_STRING_LIMIT];
-      memset(key, 0, LCT_PMI_STRING_LIMIT);
-      memset(value, 0, LCT_PMI_STRING_LIMIT);
-      snprintf(key, LCT_PMI_STRING_LIMIT, "LCI_BOOTSTRAP_%d_%d_%d", round, i,
-               rank_me);
-      // memcpy(value, (char*)sendbuf + i * size, size);
-      detail::encode_value((char*)sendbuf + i * size, size, value);
-      LCT_pmi_publish(key, value);
-    }
-    LCT_pmi_barrier();
-    for (int i = 0; i < rank_n; i++) {
-      char key[LCT_PMI_STRING_LIMIT];
-      char value[LCT_PMI_STRING_LIMIT];
-      memset(key, 0, LCT_PMI_STRING_LIMIT);
-      memset(value, 0, LCT_PMI_STRING_LIMIT);
-      snprintf(key, LCT_PMI_STRING_LIMIT, "LCI_BOOTSTRAP_%d_%d_%d", round,
-               rank_me, i);
-      LCT_pmi_getname(i, key, value);
-      // memcpy((char*)recvbuf + i * size, value, size);
-      detail::decode_value(value, size, (char*)recvbuf + i * size);
-    }
-  } else {
-    // use device to do alltoall
-    LCI_Log(LOG_INFO, "bootstrap", "Bootstrap round %d with LCI alltoall\n",
-            round);
-    alltoall_x(sendbuf, recvbuf, size).device(device_to_bootstrap)();
-    wait_drained_x().device(device_to_bootstrap)();
-  }
-  LCI_Log(LOG_INFO, "bootstrap", "Bootstrap round %d done\n", round);
-}
 }  // namespace bootstrap
 }  // namespace lci
