@@ -258,7 +258,8 @@ endpoint_t ibv_device_impl_t::alloc_endpoint_impl(endpoint_t::attr_t attr)
   return ret;
 }
 
-mr_t ibv_device_impl_t::register_memory_impl(void* buffer, size_t size)
+mr_t ibv_device_impl_t::register_memory_impl(void* buffer, size_t size,
+                                             bool allow_fail)
 {
   ibv_mr_impl_t* mr;
 
@@ -326,6 +327,14 @@ mr_t ibv_device_impl_t::register_memory_impl(void* buffer, size_t size)
 #if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
     }
 #endif  // LCI_USE_CUDA || LCI_USE_HIP
+    if (mr->ibv_mr == nullptr && allow_fail) {
+      LCI_Log(LOG_INFO, "mr",
+              "register_memory_impl(%p, %lu): Failed to register memory.  "
+              "Errno: %d (%s)\n",
+              (void*)buffer, size, errno, strerror(errno));
+      delete mr;
+      return mr_t();
+    }
     LCI_Assert(mr->ibv_mr,
                "register_memory_impl(%p, %lu): Failed to register memory.  "
                "Errno: %d (%s)",

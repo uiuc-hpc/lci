@@ -150,13 +150,21 @@ class RegCache::impl
 ucs_status_t RegCache::impl::mem_reg_cb(void* context, ucs_rcache_t* /*rcache*/,
                                         void* /*arg*/,
                                         ucs_rcache_region_t* rregion,
-                                        uint16_t /*flags*/)
+                                        uint16_t flags)
 {
   auto* dev = reinterpret_cast<device_impl_t*>(context);
   uintptr_t start = rregion->super.start;
   size_t len = rregion->super.end - rregion->super.start;
+  // UCX sets HIDE_ERRORS when the region is the request merged with
+  // overlapping cached regions. Memory under those regions can be unmapped
+  // while its unmap event is still queued, so the merged registration may
+  // fail although the request is valid. Report the failure: UCX then drops
+  // the merged regions and retries with the requested range alone.
+  bool allow_fail = flags & UCS_RCACHE_MEM_REG_HIDE_ERRORS;
   // Call backend implementation directly (no wrapper) to avoid recursion
-  mr_t mr = dev->register_memory_impl(reinterpret_cast<void*>(start), len);
+  mr_t mr = dev->register_memory_impl(reinterpret_cast<void*>(start), len,
+                                      allow_fail);
+  if (mr.is_empty()) return UCS_ERR_IO_ERROR;
   auto* entry = reinterpret_cast<rcache_entry_generic_t*>(rregion);
   entry->mr = mr.p_impl;
   entry->mr->rcache_region = rregion;
