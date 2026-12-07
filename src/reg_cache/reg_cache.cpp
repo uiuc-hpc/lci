@@ -164,13 +164,7 @@ ucs_status_t RegCache::impl::mem_reg_cb(void* context, ucs_rcache_t* /*rcache*/,
   // Call backend implementation directly (no wrapper) to avoid recursion
   mr_t mr = dev->register_memory_impl(reinterpret_cast<void*>(start), len,
                                       allow_fail);
-  if (mr.is_empty()) {
-    LCI_Warn(
-        "RegCache: failed to register the merged region [%p, %p); retrying "
-        "with the requested range\n",
-        reinterpret_cast<void*>(start), reinterpret_cast<void*>(start + len));
-    return UCS_ERR_IO_ERROR;
-  }
+  if (mr.is_empty()) return UCS_ERR_IO_ERROR;
   auto* entry = reinterpret_cast<rcache_entry_generic_t*>(rregion);
   entry->mr = mr.p_impl;
   entry->mr->rcache_region = rregion;
