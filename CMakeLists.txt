@@ -459,6 +459,11 @@ endif()
 # ##############################################################################
 option(LCI_FETCHCONTENT_INSTALL "Install LCI when using FetchContent" ON)
 if(LCI_ROOT_PROJECT OR LCI_FETCHCONTENT_INSTALL)
+  get_target_property(LCT_TYPE LCT TYPE)
+  if(LCT_TYPE STREQUAL "STATIC_LIBRARY" AND CMAKE_VERSION VERSION_LESS 3.17)
+    message(WARNING "CMake < 3.17 exports broken targets for static libraries; "
+                    "the installed LCIConfig.cmake will not work.")
+  endif()
   lci_config_dependencies(LCI_CONFIG_DEPENDENCIES)
   lci_pkgconfig_libs_private(LCT LCT_PKGCONFIG_LIBS_PRIVATE)
   configure_file(liblct.pc.in liblct.pc @ONLY)

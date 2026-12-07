@@ -10,6 +10,8 @@ function(_lci_append_link_flags item out)
   if(item MATCHES "^\\$<LINK_ONLY:(.+)>$")
     set(item "${CMAKE_MATCH_1}")
   endif()
+  # CMake < 3.17 tags items linked from another directory with ::@<addr>
+  string(REGEX REPLACE "::@<[^>]*>$" "" item "${item}")
   get_property(
     recorded GLOBAL
     PROPERTY LCI_LINK_FLAGS_${item}
