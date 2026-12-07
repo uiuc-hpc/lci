@@ -3,6 +3,20 @@
 
 include_guard(GLOBAL)
 
+# Append the link flags of a library file to <out>, as -L<dir> -l<name> when the
+# file name allows it.
+function(_lci_append_library_flags path out)
+  set(flags ${${out}})
+  if(path MATCHES "^(.*)/lib([^/]+)\\.(so|a|dylib)$")
+    list(APPEND flags "-L${CMAKE_MATCH_1}" "-l${CMAKE_MATCH_2}")
+  else()
+    list(APPEND flags "${path}")
+  endif()
+  set(${out}
+      ${flags}
+      PARENT_SCOPE)
+endfunction()
+
 # Append the link flags of <item> (a target, path, or flag) to <out>, following
 # the link interface of imported targets.
 function(_lci_append_link_flags item out)
@@ -34,7 +48,7 @@ function(_lci_append_link_flags item out)
           get_target_property(location ${item} IMPORTED_LOCATION_${config})
         endif()
         if(location)
-          list(APPEND flags "${location}")
+          _lci_append_library_flags("${location}" flags)
         endif()
       endif()
       get_target_property(deps ${item} INTERFACE_LINK_LIBRARIES)
@@ -45,7 +59,9 @@ function(_lci_append_link_flags item out)
   elseif(item MATCHES "::")
     message(FATAL_ERROR "Link flags of ${item} are unknown here; "
                         "link it with lci_link_package().")
-  elseif(IS_ABSOLUTE "${item}" OR item MATCHES "^-")
+  elseif(IS_ABSOLUTE "${item}")
+    _lci_append_library_flags("${item}" flags)
+  elseif(item MATCHES "^-")
     list(APPEND flags "${item}")
   elseif(item)
     list(APPEND flags "-l${item}")
@@ -78,6 +94,9 @@ function(lci_link_package target scope)
     set(flags)
     _lci_append_link_flags("${item}" flags)
     set_property(GLOBAL PROPERTY LCI_LINK_FLAGS_${item} "${flags}")
+    if(scope STREQUAL "PUBLIC")
+      set_property(GLOBAL APPEND PROPERTY LCI_PKGCONFIG_LIBS_${target} ${flags})
+    endif()
   endforeach()
 endfunction()
 
@@ -103,6 +122,16 @@ function(lci_config_dependencies out)
   string(REPLACE ";" "\n  " calls "${calls}")
   set(${out}
       "${calls}"
+      PARENT_SCOPE)
+endfunction()
+
+# Set <out> to the pkg-config Libs flags of the PUBLIC packages of <target>.
+function(lci_pkgconfig_libs target out)
+  get_property(flags GLOBAL PROPERTY LCI_PKGCONFIG_LIBS_${target})
+  list(REMOVE_DUPLICATES flags)
+  string(REPLACE ";" " " flags "${flags}")
+  set(${out}
+      "${flags}"
       PARENT_SCOPE)
 endfunction()
 

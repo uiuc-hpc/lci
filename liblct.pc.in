@@ -7,5 +7,5 @@ Name: liblct
 Description: The Lightweight Communication Tools (LCT) library
 Version: @PROJECT_VERSION@
 Cflags: -I${includedir}
-Libs: -L${libdir} -llct
+Libs: -L${libdir} -llct @LCT_PKGCONFIG_LIBS@
 Libs.private: @LCT_PKGCONFIG_LIBS_PRIVATE@
