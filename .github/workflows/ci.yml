@@ -125,8 +125,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        shared: [ON, OFF]
-        reg_cache: [OFF, ON]
+        include:
+          # The default configuration, and the static one with lci-ucx
+          - shared: ON
+            reg_cache: OFF
+          - shared: OFF
+            reg_cache: ON
     name: Install and Consume (Shared=${{ matrix.shared }}, RegCache=${{ matrix.reg_cache }})
 
     steps:
