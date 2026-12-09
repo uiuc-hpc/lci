@@ -247,6 +247,7 @@ enum class net_opcode_t {
   REMOTE_WRITE, /**< remote write */
   READ,         /**< read */
   ERROR,        /**< asynchronous completion error */
+  FETCH_ADD,    /**< uint64 fetch-and-add */
 };
 
 /**

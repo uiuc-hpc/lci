@@ -80,6 +80,15 @@ ibv_net_context_impl_t::ibv_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   rc = ibv_query_device_ex(ib_context, nullptr, &ib_dev_attrx);
   LCI_Assert(rc == 0, "Unable to query device for its extended features\n");
 
+  attr.support_fetch_add = ib_dev_attr.atomic_cap != IBV_ATOMIC_NONE;
+  if (attr.ibv_odp_strategy != attr_ibv_odp_strategy_t::none &&
+      !(ib_dev_attrx.odp_caps.per_transport_caps.rc_odp_caps &
+        IBV_ODP_SUPPORT_ATOMIC)) {
+    attr.support_fetch_add = false;
+  }
+  const int atomic_access =
+      attr.support_fetch_add ? IBV_ACCESS_REMOTE_ATOMIC : 0;
+
   // configure on-demand paging
   ib_odp_mr = nullptr;
   if (attr.ibv_odp_strategy == attr_ibv_odp_strategy_t::implicit_odp) {
@@ -94,7 +103,8 @@ ibv_net_context_impl_t::ibv_net_context_impl_t(runtime_t runtime_, attr_t attr_)
                "The device doesn't support implicit ODP\n");
     ib_odp_mr = ibv_reg_mr(ib_pd, nullptr, SIZE_MAX,
                            IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_READ |
-                               IBV_ACCESS_REMOTE_WRITE | IBV_ACCESS_ON_DEMAND);
+                               IBV_ACCESS_REMOTE_WRITE | IBV_ACCESS_ON_DEMAND |
+                               atomic_access);
     LCI_Assert(ib_odp_mr, "Couldn't register MR for ODP\n");
   }
 
@@ -280,6 +290,9 @@ mr_t ibv_device_impl_t::register_memory_impl(void* buffer, size_t size,
     } else {
       mr_flags = IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_READ |
                  IBV_ACCESS_REMOTE_WRITE;
+    }
+    if (net_context_attr.support_fetch_add) {
+      mr_flags |= IBV_ACCESS_REMOTE_ATOMIC;
     }
 #if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
     mr->acc_attr = accelerator::get_buffer_attr(buffer);
@@ -499,6 +512,9 @@ ibv_endpoint_impl_t::ibv_endpoint_impl_t(device_t device_, attr_t attr_)
     mod_attr.qp_state = IBV_QPS_INIT;
     mod_attr.qp_access_flags = IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_READ |
                                IBV_ACCESS_REMOTE_WRITE;
+    if (net_context_attr.support_fetch_add) {
+      mod_attr.qp_access_flags |= IBV_ACCESS_REMOTE_ATOMIC;
+    }
     mod_attr.pkey_index = 0;
     mod_attr.port_num = p_net_context->ib_dev_port;
 

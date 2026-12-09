@@ -88,6 +88,9 @@ inline void ofi_device_impl_t::fill_status(net_status_t& status,
           static_cast<ofi_detail::op_ctx_t*>(entry.op_context)->opcode;
       status.user_context = unwrap_context(entry.op_context);
     }
+  } else if (entry.flags & FI_ATOMIC) {
+    status.opcode = net_opcode_t::FETCH_ADD;
+    status.user_context = entry.op_context;
   } else if (entry.flags & FI_RECV) {
     status.opcode = net_opcode_t::RECV;
     status.user_context = entry.op_context;
@@ -486,6 +489,49 @@ inline error_t ofi_endpoint_impl_t::post_get_impl(int rank, void* buffer,
     FI_SAFECALL_RET(ret);
   }
 }
+
+inline error_t ofi_endpoint_impl_t::post_fetch_add_impl(
+    int rank, uint64_t* result, mr_t mr, uint64_t value, uint64_t offset,
+    rmr_t rmr, void* user_context)
+{
+  LCI_Assert(net_context_attr.support_fetch_add,
+             "The ofi provider does not support fetch-add\n");
+  // The operand must stay valid until completion, so it is staged in the
+  // registered result buffer: the provider reads it before the result can
+  // arrive. FI_INJECT would avoid this, but ofi_rxm then reports no
+  // completion.
+  *result = value;
+  struct fi_ioc ioc = {result, 1};
+  void* desc = ofi_detail::get_mr_desc(mr);
+  struct fi_rma_ioc rma_ioc;
+  rma_ioc.addr =
+      ofi_detail::get_remote_addr(rmr, offset, ofi_domain_attr->mr_mode);
+  rma_ioc.count = 1;
+  rma_ioc.key = rmr.opaque_rkey;
+  struct fi_msg_atomic msg = {};
+  msg.msg_iov = &ioc;
+  msg.desc = &desc;
+  msg.iov_count = 1;
+  msg.addr = peer_addrs[rank];
+  msg.rma_iov = &rma_ioc;
+  msg.rma_iov_count = 1;
+  msg.datatype = FI_UINT64;
+  msg.op = FI_SUM;
+  LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
+  void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::FETCH_ADD);
+  msg.context = ctx;
+  ssize_t ret = fi_fetch_atomicmsg(ofi_ep, &msg, &ioc, &desc, 1, FI_COMPLETION);
+  if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
+  LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
+  if (ret == FI_SUCCESS)
+    return errorcode_t::posted;
+  else if (ret == -FI_EAGAIN)
+    return errorcode_t::retry_nomem;
+  else {
+    FI_SAFECALL_RET(ret);
+  }
+}
+
 }  // namespace lci
 
 #endif  // LCI_BACKEND_OFI_BACKEND_OFI_INLINE_HPP
