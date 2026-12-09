@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <vector>
+#include <sys/resource.h>
 
 #include "hip_util.hpp"
 #include "lci.hpp"
@@ -28,6 +29,14 @@ int main(int argc, char** argv)
 
   assert(msg_size > 0);
   assert(niters > 0);
+
+  // Every registration is live at once. Cap the open-file limit so the test
+  // fails if a registration holds a file descriptor (e.g. a DMA-BUF fd).
+  struct rlimit nofile;
+  if (getrlimit(RLIMIT_NOFILE, &nofile) == 0 && nofile.rlim_cur > 1024) {
+    nofile.rlim_cur = 1024;
+    setrlimit(RLIMIT_NOFILE, &nofile);
+  }
 
   lci::g_runtime_init();
   const int rank_me = lci::get_rank_me();
