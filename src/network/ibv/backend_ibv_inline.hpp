@@ -159,6 +159,9 @@ inline size_t ibv_device_impl_t::poll_comp_impl(net_status_t* p_statuses,
       } else if (wcs[i].opcode == IBV_WC_RDMA_WRITE) {
         status.opcode = net_opcode_t::WRITE;
         status.user_context = (void*)wcs[i].wr_id;
+      } else if (wcs[i].opcode == IBV_WC_FETCH_ADD) {
+        status.opcode = net_opcode_t::FETCH_ADD;
+        status.user_context = (void*)wcs[i].wr_id;
       } else {
         LCI_Assert(wcs[i].opcode == IBV_WC_RDMA_READ,
                    "Unexpected IBV opcode!\n");
@@ -633,6 +636,48 @@ inline error_t ibv_endpoint_impl_t::post_get_impl(int rank, void* buffer,
   wr.wr.rdma.rkey = rmr.opaque_rkey;
 
   if (!try_acquire_slot(rank, high_priority)) {
+    return errorcode_t::retry_nomem;
+  }
+  struct ibv_send_wr* bad_wr;
+  if (!try_lock_qp(rank)) {
+    release_slot(rank);
+    return errorcode_t::retry_lock;
+  }
+  int ret = ibv_post_send(ib_qps[rank], &wr, &bad_wr);
+  unlock_qp(rank);
+  if (ret == 0)
+    return errorcode_t::posted;
+  else if (ret == ENOMEM) {
+    release_slot(rank);
+    return errorcode_t::retry_nomem;  // exceed send queue capacity
+  } else {
+    release_slot(rank);
+    IBV_SAFECALL_RET(ret);
+  }
+}
+
+inline error_t ibv_endpoint_impl_t::post_fetch_add_impl(
+    int rank, uint64_t* result, mr_t mr, uint64_t value, uint64_t offset,
+    rmr_t rmr, void* user_context)
+{
+  LCI_Assert(net_context_attr.support_fetch_add,
+             "The ibv device does not support fetch-add\n");
+  struct ibv_sge list;
+  list.addr = (uint64_t)result;
+  list.length = sizeof(uint64_t);
+  list.lkey = ibv_detail::get_mr_lkey(mr);
+  struct ibv_send_wr wr;
+  wr.wr_id = (uint64_t)user_context;
+  wr.next = NULL;
+  wr.sg_list = &list;
+  wr.num_sge = 1;
+  wr.opcode = IBV_WR_ATOMIC_FETCH_AND_ADD;
+  wr.send_flags = IBV_SEND_SIGNALED;
+  wr.wr.atomic.remote_addr = (uintptr_t)(rmr.base + offset);
+  wr.wr.atomic.rkey = rmr.opaque_rkey;
+  wr.wr.atomic.compare_add = value;
+
+  if (!try_acquire_slot(rank, false)) {
     return errorcode_t::retry_nomem;
   }
   struct ibv_send_wr* bad_wr;

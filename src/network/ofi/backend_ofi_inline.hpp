@@ -486,6 +486,15 @@ inline error_t ofi_endpoint_impl_t::post_get_impl(int rank, void* buffer,
     FI_SAFECALL_RET(ret);
   }
 }
+
+inline error_t ofi_endpoint_impl_t::post_fetch_add_impl(int, uint64_t*, mr_t,
+                                                        uint64_t, uint64_t,
+                                                        rmr_t, void*)
+{
+  LCI_Assert(false, "The ofi backend does not support fetch-add\n");
+  return errorcode_t::fatal;
+}
+
 }  // namespace lci
 
 #endif  // LCI_BACKEND_OFI_BACKEND_OFI_INLINE_HPP
