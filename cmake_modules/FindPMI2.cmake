@@ -56,6 +56,8 @@ find_package_handle_standard_args(PMI2 DEFAULT_MSG PMI2_LIBRARY
 
 mark_as_advanced(PMI2_ROOT PMI2_LIBRARY PMI2_INCLUDE_DIR)
 
-add_library(PMI2::PMI2 INTERFACE IMPORTED)
-target_include_directories(PMI2::PMI2 SYSTEM INTERFACE ${PMI2_INCLUDE_DIR})
-target_link_libraries(PMI2::PMI2 INTERFACE ${PMI2_LIBRARY})
+if(PMI2_FOUND AND NOT TARGET PMI2::PMI2)
+  add_library(PMI2::PMI2 INTERFACE IMPORTED)
+  target_include_directories(PMI2::PMI2 SYSTEM INTERFACE ${PMI2_INCLUDE_DIR})
+  target_link_libraries(PMI2::PMI2 INTERFACE ${PMI2_LIBRARY})
+endif()

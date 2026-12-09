@@ -42,7 +42,11 @@ void progress_recv(runtime_t runtime, endpoint_t endpoint,
         status.set_done();
         status.rank = net_status.rank;
         status.tag = tag;
-        if (reinterpret_cast<comp_impl_t*>(entry.value)->attr.zero_copy_am) {
+        if (msg_size == 0) {
+          // no payload: deliver a null buffer, as a native put with signal does
+          packet->put_back();
+        } else if (reinterpret_cast<comp_impl_t*>(entry.value)
+                       ->attr.zero_copy_am) {
           status.buffer = packet->get_payload_address();
           status.size = msg_size;
         } else {
@@ -78,7 +82,7 @@ void progress_recv(runtime_t runtime, endpoint_t endpoint,
       handle_rdv_rts(runtime, endpoint, packet);
       break;
     case IMM_DATA_MSG_RTR:
-      handle_rdv_rtr(runtime, endpoint, packet);
+      handle_rdv_rtr(runtime, endpoint, packet, imm_data);
       break;
     case IMM_DATA_MSG_FIN:
       handle_rdv_fin(packet);
@@ -162,7 +166,7 @@ void progress_write(endpoint_t endpoint, const net_status_t& net_status)
       LCI_Assert(error.is_done(), "Unexpected error %s\n", error.get_str());
     }  // else: this is a RDMA write buffers or rendezvous with writeimm
     delete ectx;
-    free_ctx_and_signal_comp(ctx);
+    if (ctx) free_ctx_and_signal_comp(ctx);
   } else {
     free_ctx_and_signal_comp(internal_ctx);
   }
@@ -274,10 +278,6 @@ void process_completion_batch(runtime_t runtime, device_t device,
       progress_remote_write(runtime, status);
     } else if (status.opcode == net_opcode_t::READ) {
       progress_read(status);
-    } else if (status.opcode == net_opcode_t::FETCH_ADD) {
-      // Fetch-add is currently a raw network API. Its result and user context
-      // belong to the caller of net_poll_cq(), while the IBV backend has
-      // already retired its discard storage and pending-operation accounting.
     }
   }
   if (has_failure) {

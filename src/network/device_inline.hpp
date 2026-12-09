@@ -14,16 +14,14 @@ inline size_t device_impl_t::poll_comp(net_status_t* p_statuses,
              "max_polls must be no larger than %lu\n", LCI_BACKEND_MAX_POLLS);
   size_t ret = poll_comp_impl(p_statuses, max_polls);
   LCI_PCOUNTER_ADD(net_poll_cq_entry_count, ret);
-  if (p_statuses != nullptr) {
-    for (size_t i = 0; i < ret; i++) {
-      [[maybe_unused]] auto& status = p_statuses[i];
-      LCI_DBG_Log(
-          LOG_TRACE, "network",
-          "poll_comp %lu/%lu opcode %s user_context %p length %lu imm_data "
-          "%x rank %d\n",
-          i + 1, ret, get_net_opcode_str(status.opcode), status.user_context,
-          status.length, status.imm_data, status.rank);
-    }
+  for (size_t i = 0; i < ret; i++) {
+    [[maybe_unused]] auto& status = p_statuses[i];
+    LCI_DBG_Log(
+        LOG_TRACE, "network",
+        "poll_comp %lu/%lu opcode %s user_context %p length %lu imm_data %x "
+        "rank %d\n",
+        i + 1, ret, get_net_opcode_str(status.opcode), status.user_context,
+        status.length, status.imm_data, status.rank);
   }
   return ret;
 }
@@ -62,13 +60,14 @@ inline size_t device_impl_t::post_recvs(void* buffers[], size_t size,
 
 inline mr_t device_impl_t::register_memory(void* address, size_t size)
 {
+  LCI_PCOUNTER_ADD(net_mr_register, 1);
   mr_t mr;
   // reg cache does not like size 0
   if (attr.use_reg_cache && rcache_handle && rcache_handle->is_valid() &&
       size > 0) {
     mr = rcache_handle->get(address, size);
   } else {
-    mr = register_memory_impl(address, size);
+    mr = register_memory_impl(address, size, false);
     mr.p_impl->device = device;
     mr.p_impl->address = address;
     mr.p_impl->size = size;

@@ -92,13 +92,20 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   hints->domain_attr->control_progress = FI_PROGRESS_MANUAL;
   hints->domain_attr->data_progress = FI_PROGRESS_MANUAL;
   hints->domain_attr->threading = FI_THREAD_SAFE;
-  hints->tx_attr->inject_size = attr.max_inject_size;
+  // Injection is optional. Use the provider's advertised limit below instead
+  // of filtering out providers that do not support it.
   hints->caps = FI_RMA | FI_MSG;
+  // Providers like native psm2 require FI_CONTEXT; see ofi_detail::op_ctx_t.
+  hints->mode = FI_CONTEXT;
+  // LCI needs at least the 32-bit immediate in the CQ data. psm2 lists a
+  // variant without CQ data (its 64-bit tag layout) first; skip it.
+  hints->domain_attr->cq_data_size = sizeof(net_imm_data_t);
 #if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
 #ifndef FI_HMEM
 #error "The current libfabric version does not have GPU support"
 #endif  // FI_HMEM
   hints->caps |= FI_HMEM;
+  hints->domain_attr->mr_mode |= FI_MR_HMEM;
 #endif  // LCI_USE_CUDA || LCI_USE_HIP
 
   // Create ofi_info.
@@ -126,6 +133,26 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   }
   ofi_info = fi_dupinfo(selected_info);
   fi_freeinfo(all_infos);
+  // The CQ data carries the sender's rank in its upper 32 bits. With less
+  // than 8 bytes (psm2 has 4), take the rank from FI_SOURCE instead: ask the
+  // same provider and domain again with FI_SOURCE added.
+  rank_from_src = ofi_info->domain_attr->cq_data_size < sizeof(uint64_t);
+  if (rank_from_src && !(ofi_info->caps & FI_SOURCE)) {
+    free(hints->fabric_attr->prov_name);
+    hints->fabric_attr->prov_name = strdup(ofi_info->fabric_attr->prov_name);
+    free(hints->domain_attr->name);
+    hints->domain_attr->name = strdup(ofi_info->domain_attr->name);
+    hints->caps |= FI_SOURCE;
+    ret = fi_getinfo(FI_VERSION(1, 6), nullptr, nullptr, 0, hints, &all_infos);
+    LCI_Assert(ret == 0,
+               "Provider %s has %zu bytes of CQ data and no FI_SOURCE: %s\n",
+               ofi_info->fabric_attr->prov_name,
+               ofi_info->domain_attr->cq_data_size, fi_strerror(-ret));
+    fi_freeinfo(ofi_info);
+    ofi_info = fi_dupinfo(all_infos);
+    fi_freeinfo(all_infos);
+  }
+  use_op_ctx = (ofi_info->mode & FI_CONTEXT) != 0;
   LCI_Log(LOG_STATUS, "ofi", "Domain name: %s\n",
           ofi_info->domain_attr && ofi_info->domain_attr->name
               ? ofi_info->domain_attr->name
@@ -149,6 +176,9 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
           fi_tostr(&(ofi_info->caps), FI_TYPE_CAPS));
   LCI_Log(LOG_INFO, "ofi", "Mode: %s\n",
           fi_tostr(&(ofi_info->mode), FI_TYPE_MODE));
+  LCI_Log(LOG_INFO, "ofi", "CQ data: %zu bytes; rank from %s\n",
+          ofi_info->domain_attr->cq_data_size,
+          rank_from_src ? "FI_SOURCE" : "CQ data");
   LCI_Log(LOG_DEBUG, "ofi", "Fi_info provided: %s\n",
           fi_tostr(ofi_info, FI_TYPE_INFO));
   LCI_Log(LOG_DEBUG, "ofi", "Fabric attributes: %s\n",
@@ -158,7 +188,7 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   LCI_Log(LOG_DEBUG, "ofi", "Endpoint attributes: %s\n",
           fi_tostr(ofi_info->ep_attr, FI_TYPE_EP_ATTR));
   LCI_Assert(ofi_info->domain_attr->cq_data_size >= 4,
-             "cq_data_size (%lu) is too small!\n",
+             "cq_data_size (%zu) is too small!\n",
              ofi_info->domain_attr->cq_data_size);
   LCI_Assert(ofi_info->domain_attr->mr_key_size <= 8,
              "mr_key_size (%lu) is too large!\n",
@@ -186,10 +216,6 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   }
   // Check put with immediate support.
   attr.support_putimm = true;
-  // Do not emulate fetch-add through non-atomic RMA. The public capability
-  // explicitly reports that this backend does not provide the required
-  // uint64 atomic semantics.
-  attr.atomic_scope = net_atomic_scope_t::NONE;
   std::string prov_name = ofi_info->fabric_attr->prov_name;
   if (prov_name == "cxi") {
     // CXI writedata uses provider keys and the domain's CQ-data support.
@@ -235,6 +261,8 @@ ofi_device_impl_t::ofi_device_impl_t(net_context_t context_,
   use_cxi_writedata =
       strcmp(p_ofi_context->ofi_info->fabric_attr->prov_name, "cxi") == 0 &&
       p_ofi_context->attr.support_putimm;
+  use_op_ctx = p_ofi_context->use_op_ctx;
+  rank_from_src = p_ofi_context->rank_from_src;
   // Create domain.
   FI_SAFECALL(fi_domain(p_ofi_context->ofi_fabric, p_ofi_context->ofi_info,
                         &ofi_domain, nullptr));
@@ -271,65 +299,56 @@ ofi_device_impl_t::ofi_device_impl_t(net_context_t context_,
 
   struct fi_av_attr av_attr;
   memset(&av_attr, 0, sizeof(av_attr));
-  av_attr.type = FI_AV_MAP;
+  // A table AV makes the fi_addr of rank i equal to i, which is how
+  // rank_from_src maps a completion's source address back to a rank.
+  av_attr.type = rank_from_src ? FI_AV_TABLE : FI_AV_UNSPEC;
   FI_SAFECALL(fi_av_open(ofi_domain, &av_attr, &ofi_av, nullptr));
   FI_SAFECALL(fi_ep_bind(ofi_ep, (fid_t)ofi_av, 0));
   FI_SAFECALL(fi_enable(ofi_ep));
 
   // Now exchange end-point address.
-  // assume the size of the raw address no larger than 128 bits.
-  const int EP_ADDR_LEN = 6;
   size_t addrlen = 0;
   fi_getname((fid_t)ofi_ep, nullptr, &addrlen);
   LCI_Log(LOG_INFO, "ofi", "addrlen = %lu\n", addrlen);
-  LCI_Assert(addrlen <= 8 * EP_ADDR_LEN, "addrlen = %lu\n", addrlen);
-  uint64_t my_addr[EP_ADDR_LEN];
-  memset(my_addr, 0, sizeof(my_addr));
-  FI_SAFECALL(fi_getname((fid_t)ofi_ep, my_addr, &addrlen));
 
   int rank = get_rank_me();
   int nranks = get_rank_n();
   peer_addrs.resize(nranks);
-  // char key[LCT_PMI_STRING_LIMIT + 1];
-  // sprintf(key, "LCI_KEY_%d_%d", attr.uid, rank);
-  // char value[LCT_PMI_STRING_LIMIT + 1];
-  // const char* PARSE_STRING = "%016lx-%016lx-%016lx-%016lx-%016lx-%016lx";
-  // sprintf(value, PARSE_STRING, my_addr[0], my_addr[1], my_addr[2],
-  // my_addr[3], my_addr[4], my_addr[5]);
-  // LCT_pmi_publish(key, value);
-  // LCT_pmi_barrier();
-  struct bootstrap_data_t {
+  struct bootstrap_metadata_t {
     int source_rank;
     int uid;
-    uint64_t addr[EP_ADDR_LEN];
+    size_t addrlen;
   };
-  bootstrap_data_t data = {};
-  data.source_rank = rank;
-  data.uid = attr.uid;
-  memcpy(data.addr, my_addr, sizeof(my_addr));
-  std::vector<bootstrap_data_t> bootstrap_datav_in(nranks, data);
-  std::vector<bootstrap_data_t> bootstrap_datav_out(nranks);
+  bootstrap_metadata_t metadata = {};
+  metadata.source_rank = rank;
+  metadata.uid = attr.uid;
+  metadata.addrlen = addrlen;
+  std::vector<bootstrap_metadata_t> all_metadata(nranks);
+  bootstrap::allgather(&metadata, all_metadata.data(), sizeof(metadata));
 
-  bootstrap::alltoall(bootstrap_datav_in.data(), bootstrap_datav_out.data(),
-                      sizeof(bootstrap_data_t));
+  size_t max_addrlen = 0;
+  for (int i = 0; i < nranks; i++) {
+    LCI_Assert(all_metadata[i].source_rank == i,
+               "Unexpected source rank %d, expected %d\n",
+               all_metadata[i].source_rank, i);
+    LCI_Assert(all_metadata[i].uid == attr.uid,
+               "Unexpected uid %d, expected %d\n", all_metadata[i].uid,
+               attr.uid);
+    max_addrlen = std::max(max_addrlen, all_metadata[i].addrlen);
+  }
+
+  std::vector<char> my_addr(max_addrlen, 0);
+  FI_SAFECALL(fi_getname((fid_t)ofi_ep, my_addr.data(), &addrlen));
+  std::vector<char> all_addrs(nranks * max_addrlen);
+  bootstrap::allgather(my_addr.data(), all_addrs.data(), max_addrlen);
 
   for (int i = 0; i < nranks; i++) {
-    // sprintf(key, "LCI_KEY_%d_%d", attr.uid, i);
-    // LCT_pmi_getname(i, key, value);
-    // uint64_t peer_addr[EP_ADDR_LEN];
-
-    // sscanf(value, PARSE_STRING, &peer_addr[0], &peer_addr[1], &peer_addr[2],
-    //  &peer_addr[3], &peer_addr[4], &peer_addr[5]);
-    bootstrap_data_t data = bootstrap_datav_out[i];
-    LCI_Assert(data.source_rank == i,
-               "Unexpected source rank %d, expected %d\n", data.source_rank, i);
-    LCI_Assert(data.uid == attr.uid, "Unexpected uid %d, expected %d\n",
-               data.uid, attr.uid);
-    uint64_t peer_addr[EP_ADDR_LEN];
-    memcpy(peer_addr, data.addr, sizeof(peer_addr));
-    int ret =
-        fi_av_insert(ofi_av, (void*)peer_addr, 1, &peer_addrs[i], 0, nullptr);
+    void* peer_addr = all_addrs.data() + i * max_addrlen;
+    int ret = fi_av_insert(ofi_av, peer_addr, 1, &peer_addrs[i], 0, nullptr);
     LCI_Assert(ret == 1, "fi_av_insert failed! ret = %d\n", ret);
+    LCI_Assert(!rank_from_src || peer_addrs[i] == (fi_addr_t)i,
+               "FI_AV_TABLE: expected fi_addr == rank (%d), got %lu\n", i,
+               (unsigned long)peer_addrs[i]);
   }
   // LCT_pmi_barrier();
 }
@@ -350,7 +369,8 @@ endpoint_t ofi_device_impl_t::alloc_endpoint_impl(endpoint_t::attr_t attr)
   return ret;
 }
 
-mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size)
+mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size,
+                                             bool allow_fail)
 {
   uint64_t rdma_key;
   if (ofi_domain_attr->mr_mode & FI_MR_PROV_KEY) {
@@ -395,15 +415,23 @@ mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size)
   struct fid_mr* ofi_mr;
   {
     ofi_lock_guard_t lock_guard(ofi_lock_mode, LCI_NET_LOCK_MR, lock);
-    FI_SAFECALL(fi_mr_regattr(ofi_domain, &mr_attr, 0, &ofi_mr));
-
-    // FI_SAFECALL(fi_mr_reg(
-    //     ofi_domain, buffer, size,
-    //     FI_SEND | FI_RECV | FI_READ | FI_WRITE | FI_REMOTE_WRITE |
-    //     FI_REMOTE_READ, 0, rdma_key, 0, &ofi_mr, 0));
-    if (ofi_domain_attr->mr_mode & FI_MR_ENDPOINT) {
-      FI_SAFECALL(fi_mr_bind(ofi_mr, &ofi_ep->fid, 0));
-      FI_SAFECALL(fi_mr_enable(ofi_mr));
+    int err = fi_mr_regattr(ofi_domain, &mr_attr, 0, &ofi_mr);
+    if (err == 0 && (ofi_domain_attr->mr_mode & FI_MR_ENDPOINT)) {
+      err = fi_mr_bind(ofi_mr, &ofi_ep->fid, 0);
+      if (err == 0) err = fi_mr_enable(ofi_mr);
+      if (err != 0) FI_SAFECALL(fi_close(&ofi_mr->fid));
+    }
+    if (err != 0) {
+      LCI_Assert(allow_fail,
+                 "register_memory_impl(%p, %lu): Failed to register memory: "
+                 "%s\n",
+                 buffer, size, fi_strerror(err < 0 ? -err : err));
+      LCI_Log(LOG_INFO, "mr",
+              "register_memory_impl(%p, %lu): Failed to register memory: "
+              "%s\n",
+              buffer, size, fi_strerror(err < 0 ? -err : err));
+      delete static_cast<ofi_mr_impl_t*>(ret.p_impl);
+      return mr_t();
     }
   }
   static_cast<ofi_mr_impl_t*>(ret.p_impl)->ofi_mr = ofi_mr;
@@ -430,6 +458,7 @@ ofi_endpoint_impl_t::ofi_endpoint_impl_t(device_t device_, attr_t attr_)
       lock(p_ofi_device->lock)
 {
   my_rank = get_rank_me();
+  rank_cq_bits = p_ofi_device->rank_from_src ? 0 : (uint64_t)my_rank << 32;
 }
 
 ofi_endpoint_impl_t::~ofi_endpoint_impl_t() {}

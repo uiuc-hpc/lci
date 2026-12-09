@@ -55,6 +55,8 @@ find_package_handle_standard_args(PMI DEFAULT_MSG PMI_LIBRARY PMI_INCLUDE_DIR)
 
 mark_as_advanced(PMI_ROOT PMI_LIBRARY PMI_INCLUDE_DIR)
 
-add_library(PMI::PMI INTERFACE IMPORTED)
-target_include_directories(PMI::PMI SYSTEM INTERFACE ${PMI_INCLUDE_DIR})
-target_link_libraries(PMI::PMI INTERFACE ${PMI_LIBRARY})
+if(PMI_FOUND AND NOT TARGET PMI::PMI)
+  add_library(PMI::PMI INTERFACE IMPORTED)
+  target_include_directories(PMI::PMI SYSTEM INTERFACE ${PMI_INCLUDE_DIR})
+  target_link_libraries(PMI::PMI INTERFACE ${PMI_LIBRARY})
+endif()

@@ -36,6 +36,20 @@ jobs:
           name: format-check-results
           path: /tmp/format_results.txt
 
+  build-lct-only:
+    runs-on: ubuntu-latest
+    name: Build LCT Only
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and Install
+        shell: bash
+        run: |
+            cmake -Bbuild -DLCI_WITH_LCT_ONLY=ON -DCMAKE_INSTALL_PREFIX=$PWD/install .
+            cmake --build build --parallel
+            cmake --install build
+
   build-and-test:
     # The CMake configure and build commands are platform agnostic and should work equally well on Windows or Mac.
     # You can convert this to a matrix build if you need cross-platform coverage.
@@ -115,6 +129,71 @@ jobs:
             if [[ "${{ matrix.os }}" == "ubuntu-latest" ]]; then
               # Keep hosted Linux CI on a deterministic loopback-capable OFI
               # provider instead of fabric-specific providers on the runner.
-              export LCI_ATTR_OFI_PROVIDER_NAME=sockets
+              # Use tcp (tcp;ofi_rxm): sockets is deprecated upstream and
+              # mishandles RMA bursts with remote CQ data.
+              export LCI_ATTR_OFI_PROVIDER_NAME=tcp
             fi
             ctest --extra-verbose --timeout 300 --output-on-failure # --tests-regex "bench_put_bw"
+
+  install-and-consume:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          # The default configuration, and the static one with lci-ucx
+          - shared: ON
+            reg_cache: OFF
+          - shared: OFF
+            reg_cache: ON
+    name: Install and Consume (Shared=${{ matrix.shared }}, RegCache=${{ matrix.reg_cache }})
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libfabric-bin libfabric-dev libopenmpi-dev
+
+      - name: Build and Install LCI
+        shell: bash
+        run: |
+            cmake -Bbuild -GNinja \
+              -DCMAKE_INSTALL_PREFIX=$PWD/install \
+              -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
+              -DLCI_USE_REG_CACHE=${{ matrix.reg_cache }} \
+              -DLCI_NETWORK_BACKENDS=ofi \
+              -DLCT_PMI_BACKEND_ENABLE_MPI=ON \
+              -DLCI_USE_TCMALLOC=OFF \
+              -DLCI_WITH_EXAMPLES=OFF \
+              -DLCI_WITH_TESTS=OFF \
+              -DLCI_WITH_BENCHMARKS=OFF \
+              -DLCI_WITH_DOC=OFF \
+              -DLCI_WITH_TOOLS=OFF \
+              .
+            cmake --build build
+            cmake --install build
+
+      - name: Consume with CMake
+        shell: bash
+        run: |
+            cmake -Stests/install -Bconsumer -GNinja -DCMAKE_PREFIX_PATH=$PWD/install
+            cmake --build consumer
+            LD_LIBRARY_PATH=$PWD/install/lib LCT_PMI_BACKEND=local \
+              LCI_ATTR_OFI_PROVIDER_NAME=tcp ./consumer/hello_world
+            # The directory that held LCIConfig.cmake in earlier releases
+            cmake -Stests/install -Bconsumer-old-dir -GNinja \
+              -DLCI_DIR=$PWD/install/lib/cmake
+            cmake --build consumer-old-dir
+
+      - name: Consume with pkg-config
+        shell: bash
+        run: |
+            export PKG_CONFIG_PATH=$PWD/install/lib/pkgconfig
+            if [[ "${{ matrix.shared }}" == "OFF" ]]; then
+              PKG_CONFIG_ARGS=--static
+            fi
+            g++ -std=c++17 examples/hello_world.cpp -o hello_world \
+              $(pkg-config $PKG_CONFIG_ARGS --cflags --libs liblci)
+            LD_LIBRARY_PATH=$PWD/install/lib LCT_PMI_BACKEND=local \
+              LCI_ATTR_OFI_PROVIDER_NAME=tcp ./hello_world

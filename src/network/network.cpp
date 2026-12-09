@@ -55,8 +55,7 @@ endpoint_impl_t::endpoint_impl_t(device_t device_, attr_t attr_)
       attr(attr_),
       net_context_attr(device.get_impl()->net_context_attr),
       device_attr(device.get_attr()),
-      pending_ops(0),
-      backend_pending_ops(0)
+      pending_ops(0)
 {
   attr.uid = g_nendpoints++;
   endpoint.p_impl = this;
@@ -226,6 +225,9 @@ endpoint_t alloc_endpoint_x::call_impl(const char* name, void* user_context,
   attr.user_context = user_context;
   auto endpoint = device.p_impl->alloc_endpoint(attr);
   if (!device.get_impl()->packet_pool.is_empty()) {
+    // Synchronize endpoint readiness out of band before validating the new
+    // endpoint with its first fabric operation.
+    LCT_pmi_barrier();
     barrier_x()
         .runtime(endpoint.get_impl()->runtime)
         .device(endpoint.get_impl()->device)

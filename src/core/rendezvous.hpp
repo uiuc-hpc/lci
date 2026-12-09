@@ -6,6 +6,11 @@
 
 namespace lci
 {
+inline bool rdv_mr_is_usable(mr_t mr, device_t device)
+{
+  return !mr.is_empty() && mr.get_impl()->device == device;
+}
+
 inline void handle_rdv_rts_common(runtime_t runtime, endpoint_t endpoint,
                                   packet_t* packet,
                                   internal_context_t* rdv_ctx);
@@ -62,6 +67,12 @@ struct rtr_msg_t {
   size_t offset;
 };
 
+// Bit 28 of the RTR immediate data, the first one below the message type
+// (bits 29-30): the sender completes the message with writeimm
+// (recv_ctx_or_key is an archive key). Otherwise, it completes it with
+// write + FIN (recv_ctx_or_key is the recv ctx).
+const int RTR_IMM_DATA_WRITEIMM_BIT = 28;
+
 inline void handle_rdv_rts(runtime_t runtime, endpoint_t endpoint,
                            packet_t* packet)
 {
@@ -105,7 +116,8 @@ inline void handle_rdv_rts_common(runtime_t runtime, endpoint_t endpoint,
     rdv_ctx->set_user_posted_op(endpoint);
     rdv_ctx->size = rts->size;
     if (rts->size > 0)
-      rdv_ctx->buffer = runtime.get_impl()->allocator->allocate(rts->size);
+      rdv_ctx->buffer = runtime.get_impl()->allocator->allocate_with_mr(
+          rts->size, device, &rdv_ctx->mr);
     rdv_ctx->user_context = NULL;
     auto entry = runtime.p_impl->default_rhandler_registry.get(rts->rcomp);
     LCI_DBG_Assert(entry.type == rhandler_registry_t::type_t::comp, "");
@@ -125,57 +137,71 @@ inline void handle_rdv_rts_common(runtime_t runtime, endpoint_t endpoint,
   rdv_ctx->rank = packet->local_context.rank;
 
   // Register the data
-  if (rdv_ctx->size > 0 && rdv_ctx->mr.is_empty()) {
+  if (rdv_ctx->size > 0 && !rdv_mr_is_usable(rdv_ctx->mr, device)) {
     mr_t mr = register_memory_x(rdv_ctx->buffer, rdv_ctx->size)
                   .runtime(runtime)
                   .device(device)();
     rdv_ctx->set_mr_on_the_fly(mr);
   }
 
-  // Prepare the RTR packet
-  // reuse the rts packet as rtr packet
-  uintptr_t send_ctx = rts->send_ctx;
-  rtr_msg_t* rtr = reinterpret_cast<rtr_msg_t*>(packet->get_payload_address());
-  packet->local_context.local_id = mpmc_set_t::LOCAL_SET_ID_NULL;
-  rtr->send_ctx = send_ctx;
-  rtr->recv_ctx_or_key = 0;
-  rtr->rmr = get_rmr(rdv_ctx->mr);
-  rtr->offset = reinterpret_cast<uintptr_t>(rdv_ctx->buffer) - rtr->rmr.base;
+  // Prepare the RTR message
+  rtr_msg_t rtr;
+  rtr.send_ctx = rts->send_ctx;
+  rtr.rmr = get_rmr(rdv_ctx->mr);
+  rtr.offset = reinterpret_cast<uintptr_t>(rdv_ctx->buffer) - rtr.rmr.base;
 
-  LCI_DBG_Log(LOG_TRACE, "rdv", "send rtr: sctx %p\n", (void*)rtr->send_ctx);
+  LCI_DBG_Log(LOG_TRACE, "rdv", "send rtr: sctx %p\n", (void*)rtr.send_ctx);
 
-  const bool use_writeimm =
+  bool use_writeimm =
       runtime.get_impl()->attr.rdv_protocol == attr_rdv_protocol_t::writeimm;
-
-  bool inserted_into_archive = false;
   imm_tag_archive_t::tag_t writeimm_tag = 0;
   if (use_writeimm) {
-    auto& archive = runtime.get_impl()->rdv_imm_archive;
-    writeimm_tag = archive.insert(reinterpret_cast<uint64_t>(rdv_ctx));
-    rtr->recv_ctx_or_key = writeimm_tag;
-    inserted_into_archive = true;
+    // If all immediate data tags are taken, ask the sender to complete this
+    // message with the write protocol instead.
+    use_writeimm = runtime.get_impl()->rdv_imm_archive.try_insert(
+        reinterpret_cast<uint64_t>(rdv_ctx), &writeimm_tag);
+  }
+  if (use_writeimm) {
+    rtr.recv_ctx_or_key = writeimm_tag;
   } else {
-    rtr->recv_ctx_or_key = reinterpret_cast<uintptr_t>(rdv_ctx);
+    rtr.recv_ctx_or_key = reinterpret_cast<uintptr_t>(rdv_ctx);
   }
 
-  // send the rtr packet
-  internal_context_t* rtr_ctx = new internal_context_t;
-  rtr_ctx->packet_to_free = packet;
-
+  // send the rtr message
   net_imm_data_t imm_data = set_bits32(0, IMM_DATA_MSG_RTR, 2, 29);
-  error_t error = endpoint.get_impl()->post_send(
-      (int)rdv_ctx->rank, packet->get_payload_address(), sizeof(rtr_msg_t),
-      packet->get_mr(endpoint), imm_data, rtr_ctx, false /* allow_retry */);
-  if (!error.is_posted()) {
-    if (inserted_into_archive) {
+  imm_data = set_bits32(imm_data, use_writeimm, 1, RTR_IMM_DATA_WRITEIMM_BIT);
+  error_t error;
+  bool succeeded;
+  if (sizeof(rtr_msg_t) <=
+      device.get_impl()->net_context.get_attr_max_inject_size()) {
+    // post_sends copies the message (inline or into the backlog queue), so
+    // the rts packet can be returned right away.
+    packet->put_back();
+    error = endpoint.get_impl()->post_sends((int)rdv_ctx->rank, &rtr,
+                                            sizeof(rtr_msg_t), imm_data,
+                                            nullptr, false /* allow_retry */);
+    succeeded = error.is_done();
+  } else {
+    // reuse the rts packet as rtr packet
+    packet->local_context.local_id = mpmc_set_t::LOCAL_SET_ID_NULL;
+    memcpy(packet->get_payload_address(), &rtr, sizeof(rtr_msg_t));
+    internal_context_t* rtr_ctx = new internal_context_t;
+    rtr_ctx->packet_to_free = packet;
+    error = endpoint.get_impl()->post_send(
+        (int)rdv_ctx->rank, packet->get_payload_address(), sizeof(rtr_msg_t),
+        packet->get_mr(endpoint), imm_data, rtr_ctx, false /* allow_retry */);
+    succeeded = error.is_posted();
+  }
+  if (!succeeded) {
+    if (use_writeimm) {
       (void)runtime.get_impl()->rdv_imm_archive.remove(writeimm_tag);
     }
-    LCI_Assert(error.is_posted(), "Unexpected error %s\n", error.get_str());
+    LCI_Assert(succeeded, "Unexpected error %s\n", error.get_str());
   }
 }
 
 inline void handle_rdv_rtr(runtime_t runtime, endpoint_t endpoint,
-                           packet_t* packet)
+                           packet_t* packet, net_imm_data_t imm_data)
 {
   // the sender side handles the rtr message
   device_t device = endpoint.get_impl()->device;
@@ -188,8 +214,8 @@ inline void handle_rdv_rtr(runtime_t runtime, endpoint_t endpoint,
   ectx->internal_ctx = rdv_ctx;
   ectx->signal_count =
       (rdv_ctx->size + max_single_msg_size - 1) / max_single_msg_size;
-  const bool use_writeimm =
-      runtime.get_impl()->attr.rdv_protocol == attr_rdv_protocol_t::writeimm;
+  // The receiver decides the protocol per message (handle_rdv_rts_common).
+  const bool use_writeimm = get_bits32(imm_data, 1, RTR_IMM_DATA_WRITEIMM_BIT);
   net_imm_data_t writeimm_data = 0;
   if (use_writeimm) {
     uint32_t tag_bits = runtime.get_impl()->rdv_imm_archive.tag_bits();
@@ -208,7 +234,7 @@ inline void handle_rdv_rtr(runtime_t runtime, endpoint_t endpoint,
   size_t size = rdv_ctx->size;
   mr_t* p_mr = &rdv_ctx->mr;
   // register the buffer if necessary
-  if (p_mr->is_empty()) {
+  if (!rdv_mr_is_usable(*p_mr, device)) {
     *p_mr = register_memory_x(buffer, size).runtime(runtime).device(device)();
     rdv_ctx->set_mr_on_the_fly(*p_mr);
   }

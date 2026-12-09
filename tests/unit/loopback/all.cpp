@@ -11,6 +11,7 @@
 #include "util.hpp"
 
 #include "test_idle.hpp"
+#include "test_misc.hpp"
 // SHM fork-stress coverage must run before tests initialize libfabric; some
 // providers install fork-safety abort handlers after initialization.
 #if LCI_WITH_SHM
@@ -32,6 +33,7 @@
 #include "test_get.hpp"
 #include "test_matching_policy.hpp"
 #include "test_rdv_protocol.hpp"
+#include "test_rdv_mr.hpp"
 #include "test_reg_cache.hpp"
 
 int main(int argc, char** argv)

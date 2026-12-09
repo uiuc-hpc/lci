@@ -154,6 +154,8 @@ LCT_API void LCT_pcounter_startt(LCT_pcounter_ctx_t pcounter_ctx,
 LCT_API void LCT_pcounter_endt(LCT_pcounter_ctx_t pcounter_ctx,
                                LCT_pcounter_handle_t handle, LCT_time_t time);
 LCT_API void LCT_pcounter_record(LCT_pcounter_ctx_t pcounter_ctx);
+LCT_API int64_t LCT_pcounter_get(LCT_pcounter_ctx_t pcounter_ctx,
+                                 LCT_pcounter_handle_t handle);
 LCT_API void LCT_pcounter_dump(LCT_pcounter_ctx_t pcounter_ctx, FILE* out);
 
 // Data Structures
@@ -189,6 +191,10 @@ LCT_API void LCT_pmi_publish(char* key, char* value);
 LCT_API void LCT_pmi_getname(int rank, char* key, char* value);
 LCT_API void LCT_pmi_barrier();
 LCT_API void LCT_pmi_finalize();
+#define LCT_PMI_HAS_ABORT 1
+LCT_API void LCT_pmi_abort(int exit_code, const char* msg);
+// The TCP backend honors LCT_MASTER_FD (see lct/pmi/README.md).
+#define LCT_PMI_HAS_MASTER_FD 1
 
 // Args Parsing
 typedef void* LCT_args_parser_t;

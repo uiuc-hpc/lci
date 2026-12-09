@@ -58,6 +58,7 @@ void decode_value(char* buf_encoded, size_t nbytes, char* buf_origin)
 device_t device_to_bootstrap;
 int rank_me = -1;
 int rank_n = -1;
+static int g_next_round = 0;
 void initialize()
 {
   LCT_pmi_initialize();
@@ -79,43 +80,43 @@ void finalize()
 
 void set_device(device_t device) { device_to_bootstrap = device; }
 
-void alltoall(const void* sendbuf, void* recvbuf, size_t size)
+void allgather(const void* sendbuf, void* recvbuf, size_t size)
 {
-  static int g_next_round = 0;
   int round = g_next_round++;
 
   if (device_to_bootstrap.is_empty() ||
       !internal_config::enable_bootstrap_lci) {
-    LCI_Log(LOG_INFO, "bootstrap", "Bootstrap round %d with LCT PMI\n", round);
-    // use LCT pmi wrapper
-    for (int i = 0; i < rank_n; i++) {
-      char key[LCT_PMI_STRING_LIMIT];
-      char value[LCT_PMI_STRING_LIMIT];
+    LCI_Log(LOG_INFO, "bootstrap",
+            "Bootstrap round %d with LCT PMI allgather\n", round);
+    constexpr size_t max_chunk_size = (LCT_PMI_STRING_LIMIT - 1) / 2;
+    char key[LCT_PMI_STRING_LIMIT];
+    char value[LCT_PMI_STRING_LIMIT];
+    for (size_t offset = 0; offset < size; offset += max_chunk_size) {
+      size_t chunk_size = std::min(max_chunk_size, size - offset);
       memset(key, 0, LCT_PMI_STRING_LIMIT);
       memset(value, 0, LCT_PMI_STRING_LIMIT);
-      snprintf(key, LCT_PMI_STRING_LIMIT, "LCI_BOOTSTRAP_%d_%d_%d", round, i,
-               rank_me);
-      // memcpy(value, (char*)sendbuf + i * size, size);
-      detail::encode_value((char*)sendbuf + i * size, size, value);
+      snprintf(key, LCT_PMI_STRING_LIMIT, "LCI_BOOTSTRAP_%d_%zu_%d", round,
+               offset / max_chunk_size, rank_me);
+      detail::encode_value((char*)sendbuf + offset, chunk_size, value);
       LCT_pmi_publish(key, value);
     }
     LCT_pmi_barrier();
     for (int i = 0; i < rank_n; i++) {
-      char key[LCT_PMI_STRING_LIMIT];
-      char value[LCT_PMI_STRING_LIMIT];
-      memset(key, 0, LCT_PMI_STRING_LIMIT);
-      memset(value, 0, LCT_PMI_STRING_LIMIT);
-      snprintf(key, LCT_PMI_STRING_LIMIT, "LCI_BOOTSTRAP_%d_%d_%d", round,
-               rank_me, i);
-      LCT_pmi_getname(i, key, value);
-      // memcpy((char*)recvbuf + i * size, value, size);
-      detail::decode_value(value, size, (char*)recvbuf + i * size);
+      for (size_t offset = 0; offset < size; offset += max_chunk_size) {
+        size_t chunk_size = std::min(max_chunk_size, size - offset);
+        memset(key, 0, LCT_PMI_STRING_LIMIT);
+        memset(value, 0, LCT_PMI_STRING_LIMIT);
+        snprintf(key, LCT_PMI_STRING_LIMIT, "LCI_BOOTSTRAP_%d_%zu_%d", round,
+                 offset / max_chunk_size, i);
+        LCT_pmi_getname(i, key, value);
+        detail::decode_value(value, chunk_size,
+                             (char*)recvbuf + i * size + offset);
+      }
     }
   } else {
-    // use device to do alltoall
-    LCI_Log(LOG_INFO, "bootstrap", "Bootstrap round %d with LCI alltoall\n",
+    LCI_Log(LOG_INFO, "bootstrap", "Bootstrap round %d with LCI allgather\n",
             round);
-    alltoall_x(sendbuf, recvbuf, size).device(device_to_bootstrap)();
+    allgather_x(sendbuf, recvbuf, size).device(device_to_bootstrap)();
     wait_drained_x().device(device_to_bootstrap)();
   }
   LCI_Log(LOG_INFO, "bootstrap", "Bootstrap round %d done\n", round);

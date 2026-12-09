@@ -262,17 +262,28 @@ void set_immediate_data(const post_comm_args_t& args, const post_comm_traits_t&,
   state.imm_data = imm_data;
 }
 
+// Whether a rendezvous send can send its RTS with post_sends. Otherwise, it
+// sends the RTS from a packet.
+bool rdv_rts_fits_inject(const post_comm_traits_t& traits)
+{
+  return sizeof(rts_msg_t) <= traits.max_inject_size;
+}
+
 // state in: protocol, rhandler, piggyback_tag_rcomp_in_msg
 // state.out: packet, user_provided_packet
 error_t set_packet_if_needed(const post_comm_args_t& args,
-                             [[maybe_unused]] const post_comm_traits_t& traits,
+                             const post_comm_traits_t& traits,
                              post_comm_state_t& state)
 {
-  // Only the bcopy protocol and the rendezvous protocol need a packet
-  if (state.protocol != protocol_t::eager_bcopy &&
-      state.protocol != protocol_t::rdv_zcopy) {
+  // Only the bcopy protocol, and a rendezvous send whose RTS does not fit the
+  // inject size, need a packet. Any other rendezvous send would hold its packet
+  // unused until the whole rendezvous completes.
+  const bool needs_packet =
+      state.protocol == protocol_t::eager_bcopy ||
+      (state.protocol == protocol_t::rdv_zcopy && !rdv_rts_fits_inject(traits));
+  if (!needs_packet) {
     if (args.packet_pool.p_impl->is_packet(args.local_buffer)) {
-      // Even though these two protocols do not need a packet, the user
+      // Even though these protocols do not need a packet, the user
       // might provide a packet as the local buffer. In this case, we
       // should mark that the user has provided a packet to make sure
       // that we will free
@@ -335,8 +346,8 @@ error_t check_backlog(const post_comm_args_t& args, const post_comm_traits_t&,
   // 1. allow_retry is true
   // 2. the endpoint's backlog queue is not empty
   // 3. we are not doing a recv
-  if (!args.endpoint.get_impl()->is_backlog_queue_empty(args.rank) &&
-      args.allow_retry && state.protocol != protocol_t::recv) {
+  if (state.protocol != protocol_t::recv && args.allow_retry &&
+      !args.endpoint.get_impl()->is_backlog_queue_empty(args.rank)) {
     LCI_PCOUNTER_ADD(retry_due_to_backlog_queue, 1);
     return errorcode_t::retry_backlog;
   }
@@ -378,6 +389,8 @@ void set_internal_ctx(const post_comm_args_t& args, const post_comm_traits_t&,
   // Note: mr for zero-copy send/recv will be handled in the rendezvous
   // protocol.
   state.mr = args.mr;
+  // For rendezvous. Placeholder mrs (MR_HOST/DEVICE/UNKNOWN) are empty.
+  if (!args.mr.is_empty()) state.internal_ctx->mr = args.mr;
   if (state.protocol == protocol_t::eager_zcopy && state.mr.is_empty()) {
     state.mr = register_memory_x(args.local_buffer, args.size)
                    .runtime(args.runtime)
@@ -407,6 +420,34 @@ error_t post_network_op(const post_comm_args_t& args,
                         post_comm_state_t& state)
 {
   error_t error;
+#if LCI_WITH_SHM
+  const bool shm_eligible_protocol =
+      state.protocol == protocol_t::inject ||
+      state.protocol == protocol_t::eager_bcopy ||
+      (state.protocol == protocol_t::eager_zcopy &&
+       !mr_may_be_device_memory(args.mr));
+  if (args.direction == direction_t::OUT && traits.local_buffer_only &&
+      shm_eligible_protocol) {
+    const bool uses_packet = state.protocol == protocol_t::eager_bcopy;
+    const void* buffer =
+        uses_packet ? state.packet->get_payload_address() : args.local_buffer;
+    const size_t size = uses_packet ? state.packet_size_to_send : args.size;
+    auto shm_device = args.device.get_impl()->shm_device;
+    if (shm::can_send(shm_device, args.rank, size)) {
+      error = shm::post_send(shm_device, args.rank, buffer, size,
+                             state.imm_data, args.allow_retry);
+      if (error.is_done()) {
+        delete state.internal_ctx;
+        state.internal_ctx = nullptr;
+        state.comp_passed_to_network = false;
+        return errorcode_t::done;
+      }
+      if (error.errorcode == errorcode_t::retry_lock) return error;
+      LCI_Assert(error.errorcode == errorcode_t::retry_nomem,
+                 "Unexpected SHM post_send error %s\n", error.get_str());
+    }
+  }
+#endif
   if (args.direction == direction_t::OUT) {
     /**********************************************************************************
      * direction out
@@ -414,22 +455,6 @@ error_t post_network_op(const post_comm_args_t& args,
     if (state.protocol == protocol_t::inject) {
       // inject protocol (return retry or done)
       if (traits.local_buffer_only) {
-#if LCI_WITH_SHM
-        auto shm_device = args.device.get_impl()->shm_device;
-        if (shm::can_send(shm_device, args.rank, args.size)) {
-          error = shm::post_send(shm_device, args.rank, args.local_buffer,
-                                 args.size, state.imm_data, args.allow_retry);
-          if (error.is_done()) {
-            delete state.internal_ctx;
-            state.internal_ctx = nullptr;
-            state.comp_passed_to_network = false;
-            return errorcode_t::done;
-          }
-          if (error.errorcode == errorcode_t::retry_lock) return error;
-          LCI_Assert(error.errorcode == errorcode_t::retry_nomem,
-                     "Unexpected SHM post_send error %s\n", error.get_str());
-        }
-#endif
         error = args.endpoint.p_impl->post_sends(
             args.rank, args.local_buffer, args.size, state.imm_data,
             state.internal_ctx, args.allow_retry);
@@ -451,23 +476,6 @@ error_t post_network_op(const post_comm_args_t& args,
       if (traits.local_buffer_only) {
         // buffer-copy send
         // note: we need to use state.size instead of args.size
-#if LCI_WITH_SHM
-        auto shm_device = args.device.get_impl()->shm_device;
-        if (shm::can_send(shm_device, args.rank, state.packet_size_to_send)) {
-          error = shm::post_send(shm_device, args.rank, buffer,
-                                 state.packet_size_to_send, state.imm_data,
-                                 args.allow_retry);
-          if (error.is_done()) {
-            delete state.internal_ctx;
-            state.internal_ctx = nullptr;
-            state.comp_passed_to_network = false;
-            return errorcode_t::done;
-          }
-          if (error.errorcode == errorcode_t::retry_lock) return error;
-          LCI_Assert(error.errorcode == errorcode_t::retry_nomem,
-                     "Unexpected SHM post_send error %s\n", error.get_str());
-        }
-#endif
         error = args.endpoint.p_impl->post_send(
             args.rank, buffer, state.packet_size_to_send,
             state.packet->get_mr(args.device), state.imm_data,
@@ -512,27 +520,25 @@ error_t post_network_op(const post_comm_args_t& args,
     } else /* protocol == protocol_t::rdv_zcopy */ {
       // rendezvous send
       // build the rts message
-      rts_msg_t* p_rts;
-      if (sizeof(rts_msg_t) <= traits.max_inject_size) {
-        p_rts = reinterpret_cast<rts_msg_t*>(malloc(sizeof(rts_msg_t)));
+      rts_msg_t rts;
+      memset(&rts, 0, sizeof(rts));  // do not send uninitialized padding
+      rts.send_ctx = (uintptr_t)state.internal_ctx;
+      rts.tag = args.tag;
+      rts.rcomp = state.rhandler;
+      rts.size = args.size;
+      // post send for the rts message
+      if (rdv_rts_fits_inject(traits)) {
+        // post_sends copies the message (inline or into the backlog queue)
+        error = args.endpoint.p_impl->post_sends(
+            args.rank, &rts, sizeof(rts_msg_t), state.imm_data, nullptr,
+            args.allow_retry);
       } else {
         LCI_Assert(sizeof(rts_msg_t) <= traits.max_bcopy_size,
                    "The rts message is too large\n");
-        p_rts = static_cast<rts_msg_t*>(state.packet->get_payload_address());
-      }
-      p_rts->send_ctx = (uintptr_t)state.internal_ctx;
-      p_rts->tag = args.tag;
-      p_rts->rcomp = state.rhandler;
-      p_rts->size = args.size;
-      // post send for the rts message
-      if (sizeof(rts_msg_t) <= traits.max_inject_size) {
-        error = args.endpoint.p_impl->post_sends(
-            args.rank, p_rts, sizeof(rts_msg_t), state.imm_data, nullptr,
-            args.allow_retry);
-        free(p_rts);
-      } else {
+        void* buffer = state.packet->get_payload_address();
+        memcpy(buffer, &rts, sizeof(rts_msg_t));
         error = args.endpoint.p_impl->post_send(
-            args.rank, p_rts, sizeof(rts_msg_t),
+            args.rank, buffer, sizeof(rts_msg_t),
             state.packet->get_mr(args.device), state.imm_data, nullptr,
             args.allow_retry);
       }
