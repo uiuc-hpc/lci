@@ -484,7 +484,7 @@ if(LCI_ROOT_PROJECT OR LCI_FETCHCONTENT_INSTALL)
     COMPATIBILITY ExactVersion)
   configure_package_config_file(
     LCIConfig.cmake.in LCIConfig.cmake
-    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/LCI"
     PATH_VARS CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_LIBDIR)
   install(
     TARGETS LCT
@@ -534,5 +534,15 @@ if(LCI_ROOT_PROJECT OR LCI_FETCHCONTENT_INSTALL)
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LCI)
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LCIConfig.cmake"
                 "${CMAKE_CURRENT_BINARY_DIR}/LCIConfigVersion.cmake"
+          DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LCI)
+  # Earlier releases installed LCIConfig.cmake to ${CMAKE_INSTALL_LIBDIR}/cmake.
+  # Forward from there so LCI_DIR set to that directory keeps working, and so
+  # installing over an earlier release replaces its stale files.
+  foreach(_lci_file IN ITEMS LCIConfig LCIConfigVersion)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/compat/${_lci_file}.cmake"
+         "include(\"\${CMAKE_CURRENT_LIST_DIR}/LCI/${_lci_file}.cmake\")\n")
+  endforeach()
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/compat/LCIConfig.cmake"
+                "${CMAKE_CURRENT_BINARY_DIR}/compat/LCIConfigVersion.cmake"
           DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake)
 endif()
