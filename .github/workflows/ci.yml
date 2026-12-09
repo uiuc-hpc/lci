@@ -163,10 +163,14 @@ jobs:
       - name: Consume with CMake
         shell: bash
         run: |
-            cmake -Stests/install -Bconsumer -GNinja -DLCI_DIR=$PWD/install/lib/cmake
+            cmake -Stests/install -Bconsumer -GNinja -DCMAKE_PREFIX_PATH=$PWD/install
             cmake --build consumer
             LD_LIBRARY_PATH=$PWD/install/lib LCT_PMI_BACKEND=local \
               LCI_ATTR_OFI_PROVIDER_NAME=tcp ./consumer/hello_world
+            # The directory that held LCIConfig.cmake in earlier releases
+            cmake -Stests/install -Bconsumer-old-dir -GNinja \
+              -DLCI_DIR=$PWD/install/lib/cmake
+            cmake --build consumer-old-dir
 
       - name: Consume with pkg-config
         shell: bash
