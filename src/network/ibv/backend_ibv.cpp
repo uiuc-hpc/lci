@@ -283,7 +283,6 @@ mr_t ibv_device_impl_t::register_memory_impl(void* buffer, size_t size,
     }
 #if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
     mr->acc_attr = accelerator::get_buffer_attr(buffer);
-    mr->dmabuf_fd = -1;
     mr->ibv_mr = nullptr;
     if (net_context.get_attr_use_dmabuf()) {
       size_t page_size = sysconf(_SC_PAGESIZE);
@@ -296,28 +295,28 @@ mr_t ibv_device_impl_t::register_memory_impl(void* buffer, size_t size,
           page_size;
       if (mr->acc_attr.type == accelerator::buffer_type_t::DEVICE) {
         uint64_t dmabuf_offset = 0;
-        mr->dmabuf_fd =
+        int dmabuf_fd =
             accelerator::get_dmabuf_fd(p, size_aligned, &dmabuf_offset);
-        if (mr->dmabuf_fd == -1) {
+        if (dmabuf_fd == -1) {
           LCI_Warn("Failed to get dmabuf fd\n");
         } else {
           mr->ibv_mr = ibv_reg_dmabuf_mr(ib_pd, dmabuf_offset, size_aligned,
-                                         (uint64_t)p, mr->dmabuf_fd, mr_flags);
+                                         (uint64_t)p, dmabuf_fd, mr_flags);
           if (mr->ibv_mr == nullptr) {
             LCI_Warn("Failed to register dmabuf mr. Errno: %d (%s)\n", errno,
                      strerror(errno));
-            close(mr->dmabuf_fd);
           }
+          // The registration holds its own reference to the DMA-BUF, so the
+          // fd is not needed after this point.
+          close(dmabuf_fd);
         }
         if (mr->ibv_mr == nullptr) {
           LCI_Warn("DMA-BUF registration failed. Fall back to ibv_reg_mr\n");
           net_context.get_impl()->attr.use_dmabuf = false;
         } else {
-          LCI_Log(
-              LOG_INFO, "mr",
-              "DMA-BUF registration succeeded fd %d mr %p lkey %u rkey %u\n",
-              mr->dmabuf_fd, (void*)mr->ibv_mr, mr->ibv_mr->lkey,
-              mr->ibv_mr->rkey);
+          LCI_Log(LOG_INFO, "mr",
+                  "DMA-BUF registration succeeded mr %p lkey %u rkey %u\n",
+                  (void*)mr->ibv_mr, mr->ibv_mr->lkey, mr->ibv_mr->rkey);
         }
       }
     }
@@ -380,11 +379,6 @@ void ibv_device_impl_t::deregister_memory_impl(mr_impl_t* mr_impl)
   } else {
     auto p_ibv_mr = static_cast<ibv_mr_impl_t*>(mr_impl);
     IBV_SAFECALL(ibv_dereg_mr(p_ibv_mr->ibv_mr));
-#if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
-    if (p_ibv_mr->dmabuf_fd != -1) {
-      close(p_ibv_mr->dmabuf_fd);
-    }
-#endif  // LCI_USE_CUDA || LCI_USE_HIP
     delete p_ibv_mr;
   }
 }
