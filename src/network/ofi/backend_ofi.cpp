@@ -133,24 +133,39 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   }
   ofi_info = fi_dupinfo(selected_info);
   fi_freeinfo(all_infos);
+  // Ask the selected provider, domain, and protocol again with extra
+  // capabilities. On failure, keep the current ofi_info.
+  auto requery = [&](uint64_t extra_caps) {
+    free(hints->fabric_attr->prov_name);
+    hints->fabric_attr->prov_name = strdup(ofi_info->fabric_attr->prov_name);
+    free(hints->domain_attr->name);
+    hints->domain_attr->name = ofi_info->domain_attr->name
+                                   ? strdup(ofi_info->domain_attr->name)
+                                   : nullptr;
+    hints->ep_attr->protocol = ofi_info->ep_attr->protocol;
+    hints->caps |= extra_caps;
+    int rc =
+        fi_getinfo(FI_VERSION(1, 6), nullptr, nullptr, 0, hints, &all_infos);
+    if (rc != 0) {
+      hints->caps &= ~extra_caps;
+      return rc;
+    }
+    fi_freeinfo(ofi_info);
+    ofi_info = fi_dupinfo(all_infos);
+    fi_freeinfo(all_infos);
+    return 0;
+  };
+  attr.support_fetch_add = requery(FI_ATOMIC) == 0;
   // The CQ data carries the sender's rank in its upper 32 bits. With less
   // than 8 bytes (psm2 has 4), take the rank from FI_SOURCE instead: ask the
   // same provider and domain again with FI_SOURCE added.
   rank_from_src = ofi_info->domain_attr->cq_data_size < sizeof(uint64_t);
   if (rank_from_src && !(ofi_info->caps & FI_SOURCE)) {
-    free(hints->fabric_attr->prov_name);
-    hints->fabric_attr->prov_name = strdup(ofi_info->fabric_attr->prov_name);
-    free(hints->domain_attr->name);
-    hints->domain_attr->name = strdup(ofi_info->domain_attr->name);
-    hints->caps |= FI_SOURCE;
-    ret = fi_getinfo(FI_VERSION(1, 6), nullptr, nullptr, 0, hints, &all_infos);
+    ret = requery(FI_SOURCE);
     LCI_Assert(ret == 0,
                "Provider %s has %zu bytes of CQ data and no FI_SOURCE: %s\n",
                ofi_info->fabric_attr->prov_name,
                ofi_info->domain_attr->cq_data_size, fi_strerror(-ret));
-    fi_freeinfo(ofi_info);
-    ofi_info = fi_dupinfo(all_infos);
-    fi_freeinfo(all_infos);
   }
   use_op_ctx = (ofi_info->mode & FI_CONTEXT) != 0;
   LCI_Log(LOG_STATUS, "ofi", "Domain name: %s\n",

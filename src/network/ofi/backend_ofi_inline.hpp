@@ -64,7 +64,8 @@ inline size_t ofi_device_impl_t::poll_comp_impl(net_status_t* p_statuses,
               static_cast<ofi_detail::op_ctx_t*>(error.op_context)->opcode !=
               net_opcode_t::RECV;
         }
-        void* user_context = unwrap_context(error.op_context);
+        void* user_context =
+            unwrap_context(error.op_context, error.flags & FI_ATOMIC);
         status.user_context = is_outgoing ? user_context : nullptr;
       }
       ne = 1;
@@ -88,6 +89,9 @@ inline void ofi_device_impl_t::fill_status(net_status_t& status,
           static_cast<ofi_detail::op_ctx_t*>(entry.op_context)->opcode;
       status.user_context = unwrap_context(entry.op_context);
     }
+  } else if (entry.flags & FI_ATOMIC) {
+    status.opcode = net_opcode_t::FETCH_ADD;
+    status.user_context = unwrap_context(entry.op_context, true);
   } else if (entry.flags & FI_RECV) {
     status.opcode = net_opcode_t::RECV;
     status.user_context = entry.op_context;
@@ -487,12 +491,45 @@ inline error_t ofi_endpoint_impl_t::post_get_impl(int rank, void* buffer,
   }
 }
 
-inline error_t ofi_endpoint_impl_t::post_fetch_add_impl(int, uint64_t*, mr_t,
-                                                        uint64_t, uint64_t,
-                                                        rmr_t, void*)
+inline error_t ofi_endpoint_impl_t::post_fetch_add_impl(
+    int rank, uint64_t* result, mr_t mr, uint64_t value, uint64_t offset,
+    rmr_t rmr, void* user_context)
 {
-  LCI_Assert(false, "The ofi backend does not support fetch-add\n");
-  return errorcode_t::fatal;
+  LCI_Assert(net_context_attr.support_fetch_add,
+             "The ofi provider does not support fetch-add\n");
+  struct fi_ioc result_ioc = {result, 1};
+  void* result_desc = ofi_detail::get_mr_desc(mr);
+  struct fi_rma_ioc rma_ioc;
+  rma_ioc.addr =
+      ofi_detail::get_remote_addr(rmr, offset, ofi_domain_attr->mr_mode);
+  rma_ioc.count = 1;
+  rma_ioc.key = rmr.opaque_rkey;
+  struct fi_msg_atomic msg = {};
+  msg.iov_count = 1;
+  msg.addr = peer_addrs[rank];
+  msg.rma_iov = &rma_ioc;
+  msg.rma_iov_count = 1;
+  msg.datatype = FI_UINT64;
+  msg.op = FI_SUM;
+  LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
+  // The operand must stay valid until completion, so it lives in the context.
+  // FI_INJECT would avoid that, but ofi_rxm then reports no completion.
+  auto* ctx = ofi_detail::alloc_op_ctx(user_context, net_opcode_t::FETCH_ADD);
+  ctx->operand = value;
+  struct fi_ioc operand = {&ctx->operand, 1};
+  msg.msg_iov = &operand;
+  msg.context = ctx;
+  ssize_t ret = fi_fetch_atomicmsg(ofi_ep, &msg, &result_ioc, &result_desc, 1,
+                                   FI_COMPLETION);
+  if (ret != FI_SUCCESS) ofi_detail::free_op_ctx(ctx);
+  LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
+  if (ret == FI_SUCCESS)
+    return errorcode_t::posted;
+  else if (ret == -FI_EAGAIN)
+    return errorcode_t::retry_nomem;
+  else {
+    FI_SAFECALL_RET(ret);
+  }
 }
 
 }  // namespace lci

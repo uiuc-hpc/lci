@@ -11,6 +11,7 @@
 #include <rdma/fi_cm.h>
 #include <rdma/fi_errno.h>
 #include <rdma/fi_rma.h>
+#include <rdma/fi_atomic.h>
 #include <mutex>
 
 #define FI_SAFECALL(x)                                                    \
@@ -49,16 +50,18 @@ namespace ofi_detail
 // carried in a separate slot the provider may scribble over. The slot also
 // records the operation, because psm2 reports an inject send's completion
 // with the caller's flags as-is (FI_INJECT | FI_COMPLETION |
-// FI_REMOTE_CQ_DATA), without FI_SEND.
+// FI_REMOTE_CQ_DATA), without FI_SEND. Fetch-add always uses one, with every
+// provider, to keep its operand alive until the operation completes.
 struct op_ctx_t {
   struct fi_context fi_ctx;
   void* user_context;
   net_opcode_t opcode;
+  uint64_t operand;
 };
 
 inline op_ctx_t* alloc_op_ctx(void* user_context, net_opcode_t opcode)
 {
-  return new op_ctx_t{{}, user_context, opcode};
+  return new op_ctx_t{{}, user_context, opcode, 0};
 }
 
 inline void free_op_ctx(op_ctx_t* ctx) { delete ctx; }
@@ -149,9 +152,9 @@ class ofi_device_impl_t : public lci::device_impl_t
       ofi_detail::free_op_ctx(static_cast<ofi_detail::op_ctx_t*>(ctx));
   }
   // The LCI context of a completed operation; releases the wrapper
-  void* unwrap_context(void* ctx)
+  void* unwrap_context(void* ctx, bool is_atomic = false)
   {
-    if (!use_op_ctx || ctx == nullptr) return ctx;
+    if (!(use_op_ctx || is_atomic) || ctx == nullptr) return ctx;
     auto* op_ctx = static_cast<ofi_detail::op_ctx_t*>(ctx);
     void* user_context = op_ctx->user_context;
     ofi_detail::free_op_ctx(op_ctx);
