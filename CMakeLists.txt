@@ -77,6 +77,9 @@ find_package(Threads REQUIRED)
 target_include_directories(LCT PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 lci_link_package(LCT PUBLIC Threads::Threads PACKAGE Threads)
 add_subdirectory(lct)
+# Header-only queues used by LCT; needed by LCT-only builds too
+add_subdirectory(third_party/ConcurrencyFreaks)
+add_subdirectory(third_party/lprq)
 
 if(NOT LCI_WITH_LCT_ONLY)
   # ############################################################################

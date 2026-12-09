@@ -36,6 +36,20 @@ jobs:
           name: format-check-results
           path: /tmp/format_results.txt
 
+  build-lct-only:
+    runs-on: ubuntu-latest
+    name: Build LCT Only
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and Install
+        shell: bash
+        run: |
+            cmake -Bbuild -DLCI_WITH_LCT_ONLY=ON -DCMAKE_INSTALL_PREFIX=$PWD/install .
+            cmake --build build --parallel
+            cmake --install build
+
   build-and-test:
     # The CMake configure and build commands are platform agnostic and should work equally well on Windows or Mac.
     # You can convert this to a matrix build if you need cross-platform coverage.
