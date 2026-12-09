@@ -120,3 +120,62 @@ jobs:
               export LCI_ATTR_OFI_PROVIDER_NAME=tcp
             fi
             ctest --extra-verbose --timeout 300 --output-on-failure # --tests-regex "bench_put_bw"
+
+  install-and-consume:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          # The default configuration, and the static one with lci-ucx
+          - shared: ON
+            reg_cache: OFF
+          - shared: OFF
+            reg_cache: ON
+    name: Install and Consume (Shared=${{ matrix.shared }}, RegCache=${{ matrix.reg_cache }})
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libfabric-bin libfabric-dev libopenmpi-dev
+
+      - name: Build and Install LCI
+        shell: bash
+        run: |
+            cmake -Bbuild -GNinja \
+              -DCMAKE_INSTALL_PREFIX=$PWD/install \
+              -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
+              -DLCI_USE_REG_CACHE=${{ matrix.reg_cache }} \
+              -DLCI_NETWORK_BACKENDS=ofi \
+              -DLCT_PMI_BACKEND_ENABLE_MPI=ON \
+              -DLCI_USE_TCMALLOC=OFF \
+              -DLCI_WITH_EXAMPLES=OFF \
+              -DLCI_WITH_TESTS=OFF \
+              -DLCI_WITH_BENCHMARKS=OFF \
+              -DLCI_WITH_DOC=OFF \
+              -DLCI_WITH_TOOLS=OFF \
+              .
+            cmake --build build
+            cmake --install build
+
+      - name: Consume with CMake
+        shell: bash
+        run: |
+            cmake -Stests/install -Bconsumer -GNinja -DLCI_DIR=$PWD/install/lib/cmake
+            cmake --build consumer
+            LD_LIBRARY_PATH=$PWD/install/lib LCT_PMI_BACKEND=local \
+              LCI_ATTR_OFI_PROVIDER_NAME=tcp ./consumer/hello_world
+
+      - name: Consume with pkg-config
+        shell: bash
+        run: |
+            export PKG_CONFIG_PATH=$PWD/install/lib/pkgconfig
+            if [[ "${{ matrix.shared }}" == "OFF" ]]; then
+              PKG_CONFIG_ARGS=--static
+            fi
+            g++ -std=c++17 examples/hello_world.cpp -o hello_world \
+              $(pkg-config $PKG_CONFIG_ARGS --cflags --libs liblci)
+            LD_LIBRARY_PATH=$PWD/install/lib LCT_PMI_BACKEND=local \
+              LCI_ATTR_OFI_PROVIDER_NAME=tcp ./hello_world
