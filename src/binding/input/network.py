@@ -23,6 +23,7 @@ resource_net_context := resource(
         attr_enum("ibv_odp_strategy", enum_options=["none", "explicit_odp", "implicit_odp"], default_value="none", comment="For the IBV backend: the on-demand paging strategy."),
         attr_enum("ibv_prefetch_strategy", enum_options=["none", "prefetch", "prefetch_write", "prefetch_no_fault"], default_value="none", comment="For the IBV backend: the mr prefetch strategy."),
         attr("bool", "support_putimm", inout_trait="out", comment="Whether the network context supports put with immediate data."),
+        attr("bool", "support_fetch_add", inout_trait="out", comment="Whether the network context supports @ref net_post_fetch_add."),
         attr("bool", "use_dmabuf", default_value=1, comment="Whether to use dmabuf for cuda buffer registration."),
     ],
     doc = {
@@ -309,6 +310,27 @@ operation(
         "in_group": "LCI_NET",
         "brief": "Post a network get operation.",
         "details": "This operation uses the *post* semantics: means the operation is posted and not completed immediately; the completed operation will be reported through @ref net_poll_cq; the receive buffer can only be read after the operation is completed."
+    }
+),
+operation(
+    "net_post_fetch_add",
+    [
+        optional_runtime_args,
+        positional_arg("int", "rank", comment="The target rank."),
+        positional_arg("uint64_t*", "result", comment="The 8-byte aligned local buffer that receives the previous remote value."),
+        positional_arg("mr_t", "mr", comment="The registered memory region for the result buffer."),
+        positional_arg("uint64_t", "value", comment="The value to add."),
+        positional_arg("uint64_t", "offset", comment="The offset of the remote uint64_t from the remote region base address. The remote address must be 8-byte aligned."),
+        positional_arg("rmr_t", "rmr", comment="The remote memory region handle."),
+        optional_arg("device_t", "device", "runtime.get_impl()->default_device", comment="The device to use."),
+        optional_arg("endpoint_t", "endpoint", "device.get_impl()->default_endpoint", comment="The endpoint to use."),
+        optional_arg("void*", "user_context", "nullptr", comment="The arbitrary user-defined context."),
+        return_val("error_t", "error", comment="The error code."),
+    ],
+    doc = {
+        "in_group": "LCI_NET",
+        "brief": "Post a network uint64_t fetch-and-add operation.",
+        "details": "Atomically adds @p value to the remote uint64_t and writes its previous value to @p result. Requires the network context attribute support_fetch_add. This operation uses the *post* semantics: the completed operation will be reported through @ref net_poll_cq as @ref net_opcode_t::FETCH_ADD; the result buffer can only be read after the operation is completed."
     }
 ),
 ]
