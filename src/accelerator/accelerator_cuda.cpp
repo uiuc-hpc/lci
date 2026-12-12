@@ -236,9 +236,16 @@ buffer_attr_t get_buffer_attr(const void* ptr)
 int get_dmabuf_fd(const void* ptr, size_t size, uint64_t* offset)
 {
   int dmabuf_fd = -1;
-  CU_CHECK(
+  CUresult res =
       cuMemGetHandleForAddressRange((void*)&dmabuf_fd, (CUdeviceptr)ptr, size,
-                                    CU_MEM_RANGE_HANDLE_TYPE_DMA_BUF_FD, 0));
+                                    CU_MEM_RANGE_HANDLE_TYPE_DMA_BUF_FD, 0);
+  if (res != CUDA_SUCCESS) {
+    const char* msg = nullptr;
+    cuGetErrorString(res, &msg);
+    LCI_Log(LOG_WARN, "cuda", "cuMemGetHandleForAddressRange failed: %s\n",
+            msg ? msg : "unknown");
+    return -1;
+  }
   // CUDA's cuMemGetHandleForAddressRange exports a DMA-BUF starting at the
   // requested address, so the offset within the DMA-BUF is always 0.
   if (offset) {
