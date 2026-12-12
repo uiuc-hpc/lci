@@ -72,11 +72,12 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   uint32_t v = fi_version();
   int major = FI_MAJOR(v);
   int minor = FI_MINOR(v);
+  // cxi accepts FI_REMOTE_CQ_DATA on fi_writemsg since libfabric 2.7.
   const char* cxi_enable_writedata = getenv("FI_CXI_ENABLE_WRITEDATA");
   bool cxi_writedata_requested = attr.ofi_provider_name == "cxi" &&
                                  cxi_enable_writedata != nullptr &&
                                  strcmp(cxi_enable_writedata, "1") == 0 &&
-                                 (major > 2 || (major == 2 && minor >= 5));
+                                 (major > 2 || (major == 2 && minor >= 7));
   char* prov_name_hint = dup_string_or_null(attr.ofi_provider_name);
   char* device_name_hint = dup_string_or_null(attr.device_name);
   struct fi_info* hints;
@@ -233,9 +234,7 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   attr.support_putimm = true;
   std::string prov_name = ofi_info->fabric_attr->prov_name;
   if (prov_name == "cxi") {
-    // CXI writedata uses provider keys and the domain's CQ-data support.
-    // FI_RMA_EVENT controls separate MR/counter event semantics and is not
-    // required for fi_writedata or fi_inject_writedata.
+    // RMA CQ data on cxi requires provider keys.
     attr.support_putimm =
         cxi_writedata_requested &&
         ofi_info->domain_attr->cq_data_size >= sizeof(net_imm_data_t) &&
@@ -273,9 +272,6 @@ ofi_device_impl_t::ofi_device_impl_t(net_context_t context_,
 {
   auto p_ofi_context = static_cast<ofi_net_context_impl_t*>(net_context.p_impl);
   ofi_domain_attr = p_ofi_context->ofi_info->domain_attr;
-  use_cxi_writedata =
-      strcmp(p_ofi_context->ofi_info->fabric_attr->prov_name, "cxi") == 0 &&
-      p_ofi_context->attr.support_putimm;
   use_op_ctx = p_ofi_context->use_op_ctx;
   rank_from_src = p_ofi_context->rank_from_src;
   // Create domain.
