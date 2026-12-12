@@ -402,11 +402,9 @@ inline error_t ibv_endpoint_impl_t::post_send_impl(int rank, void* buffer,
   }
 }
 
-inline error_t ibv_endpoint_impl_t::post_puts_impl(int rank, void* buffer,
-                                                   size_t size, uint64_t offset,
-                                                   rmr_t rmr,
-                                                   void* user_context,
-                                                   bool high_priority)
+inline error_t ibv_endpoint_impl_t::post_puts_impl(
+    int rank, void* buffer, size_t size, uint64_t offset, rmr_t rmr,
+    void* user_context, bool high_priority, bool /*delivery_complete*/)
 {
   LCI_Assert(size <= net_context_attr.max_inject_size,
              "%lu exceed the inline message size\n"
@@ -456,12 +454,9 @@ inline error_t ibv_endpoint_impl_t::post_puts_impl(int rank, void* buffer,
   }
 }
 
-inline error_t ibv_endpoint_impl_t::post_put_impl(int rank, void* buffer,
-                                                  size_t size, mr_t mr,
-
-                                                  uint64_t offset, rmr_t rmr,
-                                                  void* user_context,
-                                                  bool high_priority)
+inline error_t ibv_endpoint_impl_t::post_put_impl(
+    int rank, void* buffer, size_t size, mr_t mr, uint64_t offset, rmr_t rmr,
+    void* user_context, bool high_priority, bool /*delivery_complete*/)
 {
   struct ibv_sge list;
   struct ibv_send_wr wr;

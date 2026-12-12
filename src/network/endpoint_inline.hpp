@@ -100,7 +100,7 @@ inline error_t endpoint_impl_t::post_puts(int rank, void* buffer, size_t size,
   } else {
     bool high_priority = !allow_retry || force_post;
     error = post_puts_impl(rank, buffer, size, offset, rmr, user_context,
-                           high_priority);
+                           high_priority, false /* delivery_complete */);
   }
   if (error.is_retry()) {
     LCI_PCOUNTER_ADD(net_write_post_retry, 1);
@@ -124,7 +124,8 @@ inline error_t endpoint_impl_t::post_puts(int rank, void* buffer, size_t size,
 inline error_t endpoint_impl_t::post_put(int rank, void* buffer, size_t size,
                                          mr_t mr, uint64_t offset, rmr_t rmr,
                                          void* user_context, bool allow_retry,
-                                         bool force_post)
+                                         bool force_post,
+                                         bool delivery_complete)
 {
   error_t error;
   if (!force_post && !backlog_queue.is_empty(rank)) {
@@ -132,13 +133,13 @@ inline error_t endpoint_impl_t::post_put(int rank, void* buffer, size_t size,
   } else {
     bool high_priority = !allow_retry || force_post;
     error = post_put_impl(rank, buffer, size, mr, offset, rmr, user_context,
-                          high_priority);
+                          high_priority, delivery_complete);
   }
   if (error.is_retry()) {
     LCI_PCOUNTER_ADD(net_write_post_retry, 1);
     if (!allow_retry) {
       backlog_queue.push_put(this, rank, buffer, size, mr, offset, rmr,
-                             user_context);
+                             user_context, delivery_complete);
       error = errorcode_t::posted_backlog;
     }
   } else {
@@ -166,8 +167,8 @@ inline error_t endpoint_impl_t::post_putImms_fallback(
   ectx->imm_data = imm_data;
   ectx->signal_count = 1;
   ectx->internal_ctx = static_cast<internal_context_t*>(user_context);
-  error_t error =
-      post_puts_impl(rank, buffer, size, offset, rmr, ectx, high_priority);
+  error_t error = post_puts_impl(rank, buffer, size, offset, rmr, ectx,
+                                 high_priority, true /* delivery_complete */);
   if (error.is_retry()) {
     delete ectx;
   }
@@ -228,8 +229,9 @@ inline error_t endpoint_impl_t::post_putImm_fallback(int rank, void* buffer,
   ectx->imm_data = imm_data;
   ectx->signal_count = 1;
   ectx->internal_ctx = static_cast<internal_context_t*>(user_context);
-  error_t error = post_put_impl(rank, buffer, size, mr, offset, rmr, ectx,
-                                true /* high_priority */);
+  error_t error =
+      post_put_impl(rank, buffer, size, mr, offset, rmr, ectx,
+                    true /* high_priority */, true /* delivery_complete */);
   if (error.is_retry()) {
     delete ectx;
   }

@@ -83,7 +83,8 @@ inline void backlog_queue_t::push_puts(endpoint_impl_t* endpoint, int rank,
 inline void backlog_queue_t::push_put(endpoint_impl_t* endpoint, int rank,
                                       void* buffer, size_t size, mr_t mr,
                                       uint64_t offset, rmr_t rmr,
-                                      void* user_context)
+                                      void* user_context,
+                                      bool delivery_complete)
 {
   LCI_PCOUNTER_ADD(backlog_queue_push, 1);
   backlog_queue_entry_t entry;
@@ -96,6 +97,7 @@ inline void backlog_queue_t::push_put(endpoint_impl_t* endpoint, int rank,
   entry.offset = offset;
   entry.rmr = rmr;
   entry.user_context = user_context;
+  entry.delivery_complete = delivery_complete;
 
   nentries_per_rank[rank].val.fetch_add(1, std::memory_order_relaxed);
   lock.lock();
@@ -212,9 +214,9 @@ inline bool backlog_queue_t::progress()
                                         entry.user_context, true, true);
       break;
     case backlog_op_t::put:
-      error = entry.endpoint->post_put(entry.rank, entry.buffer, entry.size,
-                                       entry.mr, entry.offset, entry.rmr,
-                                       entry.user_context, true, true);
+      error = entry.endpoint->post_put(
+          entry.rank, entry.buffer, entry.size, entry.mr, entry.offset,
+          entry.rmr, entry.user_context, true, true, entry.delivery_complete);
       break;
     case backlog_op_t::putImms:
       error = entry.endpoint->post_putImms(

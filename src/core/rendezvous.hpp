@@ -253,9 +253,11 @@ inline void handle_rdv_rtr(runtime_t runtime, endpoint_t endpoint,
           (int)rdv_ctx->rank, address, length, *p_mr, rtr->offset + offset,
           rtr->rmr, writeimm_data, ectx, false /* allow_retry */);
     } else {
+      // The write protocol sends FIN after the local completion.
       error = endpoint.get_impl()->post_put(
           (int)rdv_ctx->rank, address, length, *p_mr, rtr->offset + offset,
-          rtr->rmr, ectx, false /* allow_retry */);
+          rtr->rmr, ectx, false /* allow_retry */, false /* force_post */,
+          !use_writeimm /* delivery_complete */);
     }
     LCI_Assert(error.is_posted(), "Unexpected error %s\n", error.get_str());
   }

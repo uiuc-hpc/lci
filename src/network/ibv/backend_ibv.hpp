@@ -150,11 +150,11 @@ class ibv_endpoint_impl_t : public lci::endpoint_impl_t
                          net_imm_data_t imm_data, void* user_context,
                          bool high_priority) override;
   error_t post_puts_impl(int rank, void* buffer, size_t size, uint64_t offset,
-                         rmr_t rmr, void* user_context,
-                         bool high_priority) override;
+                         rmr_t rmr, void* user_context, bool high_priority,
+                         bool delivery_complete) override;
   error_t post_put_impl(int rank, void* buffer, size_t size, mr_t mr,
                         uint64_t offset, rmr_t rmr, void* user_context,
-                        bool high_priority) override;
+                        bool high_priority, bool delivery_complete) override;
   error_t post_putImms_impl(int rank, void* buffer, size_t size,
                             uint64_t offset, rmr_t rmr, net_imm_data_t imm_data,
                             void* user_context, bool high_priority) override;

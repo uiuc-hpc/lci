@@ -241,11 +241,9 @@ inline error_t ofi_endpoint_impl_t::post_send_impl(int rank, void* buffer,
   }
 }
 
-inline error_t ofi_endpoint_impl_t::post_puts_impl(int rank, void* buffer,
-                                                   size_t size, uint64_t offset,
-                                                   rmr_t rmr,
-                                                   void* user_context,
-                                                   bool /*high_priority*/)
+inline error_t ofi_endpoint_impl_t::post_puts_impl(
+    int rank, void* buffer, size_t size, uint64_t offset, rmr_t rmr,
+    void* user_context, bool /*high_priority*/, bool delivery_complete)
 {
   uintptr_t addr =
       ofi_detail::get_remote_addr(rmr, offset, ofi_domain_attr->mr_mode);
@@ -268,7 +266,8 @@ inline error_t ofi_endpoint_impl_t::post_puts_impl(int rank, void* buffer,
   void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::WRITE);
   msg.context = ctx;
   ssize_t ret = fi_writemsg(ofi_ep, &msg,
-                            FI_INJECT | FI_COMPLETION | FI_DELIVERY_COMPLETE);
+                            FI_INJECT | FI_COMPLETION |
+                                (delivery_complete ? FI_DELIVERY_COMPLETE : 0));
   if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
   LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
   if (ret == FI_SUCCESS)
@@ -280,11 +279,9 @@ inline error_t ofi_endpoint_impl_t::post_puts_impl(int rank, void* buffer,
   }
 }
 
-inline error_t ofi_endpoint_impl_t::post_put_impl(int rank, void* buffer,
-                                                  size_t size, mr_t mr,
-                                                  uint64_t offset, rmr_t rmr,
-                                                  void* user_context,
-                                                  bool /*high_priority*/)
+inline error_t ofi_endpoint_impl_t::post_put_impl(
+    int rank, void* buffer, size_t size, mr_t mr, uint64_t offset, rmr_t rmr,
+    void* user_context, bool /*high_priority*/, bool delivery_complete)
 {
   uintptr_t addr =
       ofi_detail::get_remote_addr(rmr, offset, ofi_domain_attr->mr_mode);
@@ -307,7 +304,9 @@ inline error_t ofi_endpoint_impl_t::post_put_impl(int rank, void* buffer,
   LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
   void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::WRITE);
   msg.context = ctx;
-  ssize_t ret = fi_writemsg(ofi_ep, &msg, FI_COMPLETION | FI_DELIVERY_COMPLETE);
+  ssize_t ret = fi_writemsg(
+      ofi_ep, &msg,
+      FI_COMPLETION | (delivery_complete ? FI_DELIVERY_COMPLETE : 0));
   if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
   LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
   if (ret == FI_SUCCESS)
@@ -372,9 +371,8 @@ inline error_t ofi_endpoint_impl_t::post_putImms_impl(
   LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
   void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::WRITE);
   msg.context = ctx;
-  ssize_t ret = fi_writemsg(
-      ofi_ep, &msg,
-      FI_INJECT | FI_COMPLETION | FI_DELIVERY_COMPLETE | FI_REMOTE_CQ_DATA);
+  ssize_t ret =
+      fi_writemsg(ofi_ep, &msg, FI_INJECT | FI_COMPLETION | FI_REMOTE_CQ_DATA);
   if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
   LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
   if (ret == FI_SUCCESS)
@@ -435,8 +433,7 @@ inline error_t ofi_endpoint_impl_t::post_putImm_impl(
   LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
   void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::WRITE);
   msg.context = ctx;
-  ssize_t ret = fi_writemsg(
-      ofi_ep, &msg, FI_COMPLETION | FI_DELIVERY_COMPLETE | FI_REMOTE_CQ_DATA);
+  ssize_t ret = fi_writemsg(ofi_ep, &msg, FI_COMPLETION | FI_REMOTE_CQ_DATA);
   if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
   LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
   if (ret == FI_SUCCESS)

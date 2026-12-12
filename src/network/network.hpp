@@ -137,12 +137,15 @@ class endpoint_impl_t
   virtual error_t post_send_impl(int rank, void* buffer, size_t size, mr_t mr,
                                  net_imm_data_t imm_data, void* user_context,
                                  bool high_priority) = 0;
+  // delivery_complete: the local completion must imply the data has been
+  // placed at the target, because a separate message will announce it.
   virtual error_t post_puts_impl(int rank, void* buffer, size_t size,
                                  uint64_t offset, rmr_t rmr, void* user_context,
-                                 bool high_priority) = 0;
+                                 bool high_priority,
+                                 bool delivery_complete) = 0;
   virtual error_t post_put_impl(int rank, void* buffer, size_t size, mr_t mr,
                                 uint64_t offset, rmr_t rmr, void* user_context,
-                                bool high_priority) = 0;
+                                bool high_priority, bool delivery_complete) = 0;
   virtual error_t post_putImms_impl(int rank, void* buffer, size_t size,
                                     uint64_t offset, rmr_t rmr,
                                     net_imm_data_t imm_data, void* user_context,
@@ -170,7 +173,8 @@ class endpoint_impl_t
                            bool allow_retry = true, bool force_post = false);
   inline error_t post_put(int rank, void* buffer, size_t size, mr_t mr,
                           uint64_t offset, rmr_t rmr, void* user_context,
-                          bool allow_retry = true, bool force_post = false);
+                          bool allow_retry = true, bool force_post = false,
+                          bool delivery_complete = false);
   inline error_t post_putImms(int rank, void* buffer, size_t size,
                               uint64_t offset, rmr_t rmr,
                               net_imm_data_t imm_data, void* user_context,

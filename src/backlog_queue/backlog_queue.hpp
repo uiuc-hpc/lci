@@ -34,7 +34,7 @@ class backlog_queue_t
                         void* user_context);
   inline void push_put(endpoint_impl_t* endpoint, int rank, void* buffer,
                        size_t size, mr_t mr, uint64_t offset, rmr_t rmr,
-                       void* user_context);
+                       void* user_context, bool delivery_complete);
   inline void push_putImms(endpoint_impl_t* endpoint, int rank, void* buffer,
                            size_t size, uint64_t offset, rmr_t rmr,
                            net_imm_data_t imm_data, void* user_context);
@@ -81,6 +81,7 @@ class backlog_queue_t
     rmr_t rmr;
     net_imm_data_t imm_data;
     void* user_context;
+    bool delivery_complete;
   };
   // we use a lock-based queue instead of a atomic-based queue for two reasons:
   // 1. we assume that the backlog queue is not used frequently.
