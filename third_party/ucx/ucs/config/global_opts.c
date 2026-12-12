@@ -109,12 +109,9 @@ static ucs_config_field_t ucs_global_opts_table[] = {
   ucs_offsetof(ucs_global_opts_t, mpool_fifo), UCS_CONFIG_TYPE_BOOL},
 #endif
 
- {"HANDLE_ERRORS",
-#if ENABLE_DEBUG_DATA
-  "bt,freeze",
-#else
-  "bt",
-#endif
+ /* LCI: UCS is only used for the registration cache, so do not take over the
+  * application's signal handlers by default. Upstream defaults to "bt". */
+ {"HANDLE_ERRORS", "none",
   "Error signal handling mode. Either 'none' to disable signal interception,\n"
   "or a combination of:\n"
   " - 'bt'     : Print backtrace\n"
@@ -135,7 +132,8 @@ static ucs_config_field_t ucs_global_opts_table[] = {
   "If non-empty, attaches a gdb to the process in case of error, using the provided command.",
   ucs_offsetof(ucs_global_opts_t, gdb_command), UCS_CONFIG_TYPE_STRING},
 
- {"DEBUG_SIGNO", "SIGHUP",
+ /* LCI: upstream defaults to "SIGHUP". */
+ {"DEBUG_SIGNO", "0",
   "Signal number which causes UCS to enter debug mode. Set to 0 to disable.",
   ucs_offsetof(ucs_global_opts_t, debug_signo), UCS_CONFIG_TYPE_SIGNO},
 

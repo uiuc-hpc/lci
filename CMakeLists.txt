@@ -13,6 +13,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(TargetSourcesRelative)
 include(AddLCI)
+include(LCIPackageDependencies)
 
 set(LCI_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
 set(LCI_VERSION_MINOR ${PROJECT_VERSION_MINOR})
@@ -74,8 +75,11 @@ set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 set(THREADS_PREFER_PTHREAD_FLAG TRUE)
 find_package(Threads REQUIRED)
 target_include_directories(LCT PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(LCT PUBLIC Threads::Threads)
+lci_link_package(LCT PUBLIC Threads::Threads PACKAGE Threads)
 add_subdirectory(lct)
+# Header-only queues used by LCT; needed by LCT-only builds too
+add_subdirectory(third_party/ConcurrencyFreaks)
+add_subdirectory(third_party/lprq)
 
 if(NOT LCI_WITH_LCT_ONLY)
   # ############################################################################
@@ -158,9 +162,10 @@ if(NOT LCI_WITH_LCT_ONLY)
     set(LCI_BACKEND_ENABLE_${BACKEND} ON)
 
     if(BACKEND STREQUAL UCX)
-      target_link_libraries(LCI PRIVATE ucx::ucp)
+      lci_link_package(LCI PRIVATE ucx::ucp PACKAGE UCX CONFIG HINTS
+                                                    "${UCX_DIR}")
     else()
-      target_link_libraries(LCI PRIVATE ${BACKEND}::${BACKEND})
+      lci_link_package(LCI PRIVATE ${BACKEND}::${BACKEND} PACKAGE ${BACKEND})
     endif()
   endforeach()
 
@@ -271,7 +276,7 @@ if(NOT LCI_WITH_LCT_ONLY)
     endif()
   endif()
   if(LCI_USE_AVX)
-    target_compile_options(LCI PUBLIC -mavx)
+    target_compile_options(LCI PRIVATE -mavx)
   endif()
 
   # rendezvous protocol
@@ -293,7 +298,7 @@ if(NOT LCI_WITH_LCT_ONLY)
     if(NOT PAPI_FOUND)
       message(FATAL_ERROR "LCI_USE_PAPI is enabled but papi is not found")
     endif()
-    target_link_libraries(LCI PRIVATE Papi::papi)
+    lci_link_package(LCI PRIVATE Papi::papi PACKAGE PAPI)
   endif()
 
   # ############################################################################
@@ -354,9 +359,9 @@ if(NOT LCI_WITH_LCT_ONLY)
     get_target_property(CUDA_DRIVER_LIB CUDA::cuda_driver LOCATION)
     if(CUDA_DRIVER_LIB MATCHES "/stubs/")
       message(STATUS "CUDA::cuda_driver appears to be a stub")
-      target_link_libraries(LCI PUBLIC CUDA::cuda_driver)
+      lci_link_package(LCI PUBLIC CUDA::cuda_driver PACKAGE CUDAToolkit)
     else()
-      target_link_libraries(LCI PRIVATE CUDA::cuda_driver)
+      lci_link_package(LCI PRIVATE CUDA::cuda_driver PACKAGE CUDAToolkit)
     endif()
 
     set_target_cuda_standard(LCI STANDARD ${LCI_CUDA_STANDARD})
@@ -457,16 +462,32 @@ endif()
 # ##############################################################################
 option(LCI_FETCHCONTENT_INSTALL "Install LCI when using FetchContent" ON)
 if(LCI_ROOT_PROJECT OR LCI_FETCHCONTENT_INSTALL)
-  set(PKGCONFIG_REQUIRES_PRIVATE ${Fabric_${FABRIC}_PC_Requires})
-  set(PKGCONFIG_LIBS_PRIVATE ${Fabric_${FABRIC}_PC_Libs})
-  configure_file(liblci.pc.in liblci.pc @ONLY)
+  get_target_property(LCT_TYPE LCT TYPE)
+  if(LCT_TYPE STREQUAL "STATIC_LIBRARY" AND CMAKE_VERSION VERSION_LESS 3.17)
+    message(WARNING "CMake < 3.17 exports broken targets for static libraries; "
+                    "the installed LCIConfig.cmake will not work.")
+  endif()
+  lci_config_dependencies(LCI_CONFIG_DEPENDENCIES)
+  lci_pkgconfig_libs(LCT LCT_PKGCONFIG_LIBS)
+  lci_pkgconfig_libs_private(LCT LCT_PKGCONFIG_LIBS_PRIVATE)
+  configure_file(liblct.pc.in liblct.pc @ONLY)
+  if(NOT LCI_WITH_LCT_ONLY)
+    lci_pkgconfig_libs(LCI LCI_PKGCONFIG_LIBS)
+    lci_pkgconfig_libs_private(LCI LCI_PKGCONFIG_LIBS_PRIVATE)
+    if(TARGET lci-ucx)
+      # A shared library: linkers do not search -L paths for dependencies of
+      # shared libraries, so it cannot be private.
+      string(APPEND LCI_PKGCONFIG_LIBS " -llci-ucx")
+    endif()
+    configure_file(liblci.pc.in liblci.pc @ONLY)
+  endif()
 
   write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/LCIConfigVersion.cmake"
     COMPATIBILITY ExactVersion)
   configure_package_config_file(
     LCIConfig.cmake.in LCIConfig.cmake
-    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/LCI"
     PATH_VARS CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_LIBDIR)
   install(
     TARGETS LCT
@@ -478,6 +499,13 @@ if(LCI_ROOT_PROJECT OR LCI_FETCHCONTENT_INSTALL)
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
     FILES_MATCHING
     PATTERN "*.h")
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/liblct.pc"
+          DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+  install(
+    DIRECTORY cmake_modules/
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LCI
+    FILES_MATCHING
+    PATTERN "*.cmake")
 
   if(NOT LCI_WITH_LCT_ONLY)
     install(
@@ -500,11 +528,6 @@ if(LCI_ROOT_PROJECT OR LCI_FETCHCONTENT_INSTALL)
       PATTERN "*.hpp")
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/liblci.pc"
             DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
-    install(
-      DIRECTORY cmake_modules/
-      DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LCI
-      FILES_MATCHING
-      PATTERN "*.cmake")
     install(PROGRAMS lcrun DESTINATION ${CMAKE_INSTALL_BINDIR})
   endif()
   install(
@@ -514,5 +537,15 @@ if(LCI_ROOT_PROJECT OR LCI_FETCHCONTENT_INSTALL)
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LCI)
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LCIConfig.cmake"
                 "${CMAKE_CURRENT_BINARY_DIR}/LCIConfigVersion.cmake"
+          DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LCI)
+  # Earlier releases installed LCIConfig.cmake to ${CMAKE_INSTALL_LIBDIR}/cmake.
+  # Forward from there so LCI_DIR set to that directory keeps working, and so
+  # installing over an earlier release replaces its stale files.
+  foreach(_lci_file IN ITEMS LCIConfig LCIConfigVersion)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/compat/${_lci_file}.cmake"
+         "include(\"\${CMAKE_CURRENT_LIST_DIR}/LCI/${_lci_file}.cmake\")\n")
+  endforeach()
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/compat/LCIConfig.cmake"
+                "${CMAKE_CURRENT_BINARY_DIR}/compat/LCIConfigVersion.cmake"
           DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake)
 endif()

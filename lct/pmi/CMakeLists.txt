@@ -17,7 +17,7 @@ option(LCT_PMI_BACKEND_ENABLE_PMI1
        "Enable PMI as the process management backend" ON)
 if(LCT_PMI_BACKEND_ENABLE_PMI1)
   if(PMI_FOUND)
-    target_link_libraries(${LIBRARY_NAME} PRIVATE PMI::PMI)
+    lci_link_package(${LIBRARY_NAME} PRIVATE PMI::PMI PACKAGE PMI)
   else()
     add_subdirectory(pmi1)
   endif()
@@ -29,7 +29,7 @@ option(LCT_PMI_BACKEND_ENABLE_PMI2
        "Enable PMI2 as the process management backend" ON)
 if(LCT_PMI_BACKEND_ENABLE_PMI2)
   if(PMI2_FOUND)
-    target_link_libraries(${LIBRARY_NAME} PRIVATE PMI2::PMI2)
+    lci_link_package(${LIBRARY_NAME} PRIVATE PMI2::PMI2 PACKAGE PMI2)
   else()
     add_subdirectory(pmi2)
   endif()
@@ -42,7 +42,8 @@ if(LCT_PMI_BACKEND_ENABLE_MPI)
   find_package(MPI COMPONENTS CXX)
   if(MPI_FOUND)
     target_sources_relative(${LIBRARY_NAME} PRIVATE pmi_wrapper_mpi.cpp)
-    target_link_libraries(${LIBRARY_NAME} PRIVATE MPI::MPI_CXX)
+    lci_link_package(${LIBRARY_NAME} PRIVATE MPI::MPI_CXX
+                     PACKAGE MPI COMPONENTS CXX)
   else()
     message(
       FATAL_ERROR
@@ -57,7 +58,7 @@ option(LCT_PMI_BACKEND_ENABLE_PMIX
 if(LCT_PMI_BACKEND_ENABLE_PMIX)
   if(PMIX_FOUND)
     target_sources_relative(${LIBRARY_NAME} PRIVATE pmi_wrapper_pmix.cpp)
-    target_link_libraries(${LIBRARY_NAME} PRIVATE PMIx::PMIx)
+    lci_link_package(${LIBRARY_NAME} PRIVATE PMIx::PMIx PACKAGE PMIx)
   else()
     message(
       FATAL_ERROR

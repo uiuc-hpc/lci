@@ -2,12 +2,47 @@
 // SPDX-License-Identifier: NCSA
 
 #include <cstdlib>
+#include <csignal>
 #include <cstring>
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
 #if LCI_USE_REG_CACHE
+
+static void reg_cache_test_signal_handler(int) {}
+
+// The registration cache initializes the bundled UCS library, which must not
+// take over the application's signal handlers.
+TEST(RegCache, keeps_application_signal_handlers)
+{
+  const int signals[] = {SIGHUP, SIGILL, SIGBUS, SIGFPE, SIGSEGV};
+  constexpr size_t n = sizeof(signals) / sizeof(signals[0]);
+  struct sigaction ours = {}, saved[n];
+  ours.sa_handler = reg_cache_test_signal_handler;
+  for (size_t i = 0; i < n; ++i) {
+    ASSERT_EQ(sigaction(signals[i], &ours, &saved[i]), 0);
+  }
+
+  lci::g_runtime_init();
+  lci::device_impl_t* device = lci::get_default_device().get_impl();
+  const bool cache_valid =
+      device->rcache_handle && device->rcache_handle->is_valid();
+  for (size_t i = 0; i < n; ++i) {
+    struct sigaction current;
+    ASSERT_EQ(sigaction(signals[i], nullptr, &current), 0);
+    EXPECT_EQ(current.sa_handler, reg_cache_test_signal_handler)
+        << "signal " << signals[i];
+  }
+  lci::g_runtime_fina();
+
+  for (size_t i = 0; i < n; ++i) {
+    sigaction(signals[i], &saved[i], nullptr);
+  }
+  if (!cache_valid) {
+    GTEST_SKIP() << "UCX registration cache not available";
+  }
+}
 
 TEST(RegCache, rmr_preserves_user_base_for_subrange)
 {

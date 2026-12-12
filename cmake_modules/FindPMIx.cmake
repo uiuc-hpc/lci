@@ -37,6 +37,8 @@ find_package_handle_standard_args(PMIx DEFAULT_MSG PMIX_LIBRARY
 
 mark_as_advanced(PMIX_ROOT PMIX_LIBRARY PMIX_INCLUDE_DIR)
 
-add_library(PMIx::PMIx INTERFACE IMPORTED)
-target_include_directories(PMIx::PMIx SYSTEM INTERFACE ${PMIX_INCLUDE_DIR})
-target_link_libraries(PMIx::PMIx INTERFACE ${PMIX_LIBRARY})
+if(PMIx_FOUND AND NOT TARGET PMIx::PMIx)
+  add_library(PMIx::PMIx INTERFACE IMPORTED)
+  target_include_directories(PMIx::PMIx SYSTEM INTERFACE ${PMIX_INCLUDE_DIR})
+  target_link_libraries(PMIx::PMIx INTERFACE ${PMIX_LIBRARY})
+endif()

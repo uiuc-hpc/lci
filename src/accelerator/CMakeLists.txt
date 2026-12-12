@@ -7,7 +7,9 @@ endif()
 
 if(LCI_USE_HIP)
   target_sources_relative(LCI PRIVATE accelerator_hip.cpp)
-  target_link_libraries(LCI PRIVATE hip::host hsa-runtime64::hsa-runtime64)
+  lci_link_package(LCI PRIVATE hip::host PACKAGE hip CONFIG HINTS "${hip_DIR}")
+  lci_link_package(LCI PRIVATE hsa-runtime64::hsa-runtime64
+                   PACKAGE hsa-runtime64 CONFIG HINTS "${hsa-runtime64_DIR}")
 
   # ROCm HIP headers rely on anonymous struct/union extensions that trigger
   # pedantic warnings with clang-family compilers.

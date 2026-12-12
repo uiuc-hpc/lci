@@ -7,7 +7,8 @@ with section("parse"):
 
   # Specify structure for custom cmake functions
   additional_commands = { 'foo': { 'flags': ['BAR', 'BAZ'],
-             'kwargs': {'DEPENDS': '*', 'HEADERS': '*', 'SOURCES': '*'}}}
+             'kwargs': {'DEPENDS': '*', 'HEADERS': '*', 'SOURCES': '*'}},
+  'lci_link_package': { 'pargs': {'nargs': '2+'}, 'kwargs': {'PACKAGE': '+'}}}
 
   # Override configurations per-command where available
   override_spec = {}
