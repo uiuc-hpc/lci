@@ -63,8 +63,17 @@ inline mr_t device_impl_t::register_memory(void* address, size_t size)
   LCI_PCOUNTER_ADD(net_mr_register, 1);
   mr_t mr;
   // reg cache does not like size 0
-  if (attr.use_reg_cache && rcache_handle && rcache_handle->is_valid() &&
-      size > 0) {
+  bool use_reg_cache = attr.use_reg_cache && rcache_handle &&
+                       rcache_handle->is_valid() && size > 0;
+#ifdef LCI_USE_CUDA
+  // UCM memory hooks do not see cudaFree, so a cached registration of CUDA
+  // device memory can outlive the allocation it was made for.
+  if (use_reg_cache && accelerator::get_buffer_attr(address).type ==
+                           accelerator::buffer_type_t::DEVICE) {
+    use_reg_cache = false;
+  }
+#endif  // LCI_USE_CUDA
+  if (use_reg_cache) {
     mr = rcache_handle->get(address, size);
   } else {
     mr = register_memory_impl(address, size, false);
@@ -82,8 +91,7 @@ inline mr_t device_impl_t::register_memory(void* address, size_t size)
 inline void device_impl_t::deregister_memory(mr_impl_t* mr)
 {
   LCI_DBG_Log(LOG_TRACE, "network", "deregister_memory mr %p\n", mr);
-  if (attr.use_reg_cache && rcache_handle && rcache_handle->is_valid() &&
-      mr->size > 0) {
+  if (mr->rcache_region) {
     rcache_handle->put(mr);
   } else {
     deregister_memory_impl(mr);
