@@ -1,0 +1,21 @@
+<map id="lci::net_post_fetch_add_x" name="lci::net_post_fetch_add_x">
+<area shape="rect" id="Node000001" title="The actual implementation for net_post_fetch_add." alt="" coords="549,138,689,183"/>
+<area shape="rect" id="Node000002" href="$d7/d1a/classlci_1_1mr__t.html" title="The actual implementation for RESOURCE mr." alt="" coords="273,5,347,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="362,20,442,35,485,48,526,66,570,100,604,138,598,137,567,104,524,71,483,53,441,40,363,26"/>
+<area shape="rect" id="Node000003" href="$da/d8d/structlci_1_1rmr__t.html" title="The type of remote memory region." alt="" coords="270,57,350,85"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="364,77,442,93,526,117,574,138,569,138,524,122,441,99,365,83"/>
+<area shape="rect" id="Node000004" href="$db/d20/structlci_1_1option__t.html" title=" " alt="" coords="246,109,374,154"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="389,136,551,153,546,155,389,141"/>
+<area shape="rect" id="Node000005" href="$dc/d5c/classlci_1_1runtime__t.html" title="The actual implementation for RESOURCE runtime." alt="" coords="8,117,116,145"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="131,129,248,129,244,133,132,134"/>
+<area shape="rect" id="Node000006" href="$db/d20/structlci_1_1option__t.html" title=" " alt="" coords="246,178,374,223"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="388,188,525,171,551,170,546,171,525,176,389,194"/>
+<area shape="rect" id="Node000007" href="$d6/d66/classlci_1_1device__t.html" title="The actual implementation for RESOURCE device." alt="" coords="12,187,112,214"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="126,198,248,199,244,202,127,203"/>
+<area shape="rect" id="Node000008" href="$db/d20/structlci_1_1option__t.html" title=" " alt="" coords="246,248,374,292"/>
+<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="388,250,455,231,524,207,576,184,581,182,526,212,457,236,389,255"/>
+<area shape="rect" id="Node000009" href="$de/d1b/classlci_1_1endpoint__t.html" title="The actual implementation for RESOURCE endpoint." alt="" coords="5,256,119,284"/>
+<area shape="poly" id="edge8_Node000008_Node000009" title=" " alt="" coords="134,267,248,268,244,271,134,272"/>
+<area shape="rect" id="Node000010" href="$db/d20/structlci_1_1option__t.html" title=" " alt="" coords="227,316,393,344"/>
+<area shape="poly" id="edge9_Node000001_Node000010" title=" " alt="" coords="407,310,467,291,524,263,547,245,569,223,601,184,606,182,573,227,551,249,526,268,469,296,408,315"/>
+</map>

@@ -31,12 +31,13 @@ var searchData=
   ['status_5ft_28',['status_t',['../d9/d1e/structlci_1_1status__t.html',1,'lci::status_t'],['../d9/d1e/structlci_1_1status__t.html#aaf6d75a0f5134d389e950b645a42b5f9',1,'lci::status_t::status_t()=default'],['../d9/d1e/structlci_1_1status__t.html#a1bfc6bd664acbc05e80bcf709f313ada',1,'lci::status_t::status_t(errorcode_t error_)'],['../d9/d1e/structlci_1_1status__t.html#a259cd3f0ca8d9d06d821aa373f3ad6e2',1,'lci::status_t::status_t(void *user_context_)']]],
   ['statuses_29',['statuses',['../dc/d7f/classlci_1_1net__poll__cq__x.html#a427c42c030640b87cf2fafb6b989ccd6',1,'lci::net_poll_cq_x']]],
   ['support_20at_20build_20time_30',['1) Enable GPU support at build time',['../de/d7e/gpu_direct_rdma.html#autotoc_md43',1,'']]],
-  ['support_5fputimm_31',['support_putimm',['../d4/d7b/structlci_1_1net__context__attr__t.html#a08d10a3134231c4bea5c43df29ad9e15',1,'lci::net_context_attr_t']]],
-  ['sync_32',['sync',['../d5/dd3/namespacelci.html#a610912d197faa01c2f04666209b814bba63ad9d34f3503826e5f649ae6b7ac92c',1,'lci']]],
-  ['sync_5ftest_33',['sync_test',['../d5/dd3/namespacelci.html#ad05235498477d26522d212f4ea5000cb',1,'lci::sync_test()'],['../de/df4/group__LCI__SYNC__TEST.html',1,'sync_test']]],
-  ['sync_5ftest_5fx_34',['sync_test_x',['../d4/d6a/classlci_1_1sync__test__x.html',1,'lci::sync_test_x'],['../d4/d6a/classlci_1_1sync__test__x.html#aab626d317440f18eff0790defa537407',1,'lci::sync_test_x::sync_test_x()']]],
-  ['sync_5fthreshold_35',['sync_threshold',['../dc/da6/structlci_1_1comp__attr__t.html#a7bb89b4541eed577bd95c5355450f070',1,'lci::comp_attr_t::sync_threshold'],['../d8/d0c/structlci_1_1global__attr__t.html#adef17bef1ab2bf0a06d0ef90d83e6f30',1,'lci::global_attr_t::sync_threshold']]],
-  ['sync_5fwait_36',['sync_wait',['../d5/dd3/namespacelci.html#a420877a3c976eb6a6dd692616e18899d',1,'lci::sync_wait()'],['../d9/dcb/group__LCI__SYNC__WAIT.html',1,'sync_wait']]],
-  ['sync_5fwait_5fx_37',['sync_wait_x',['../dd/d0b/classlci_1_1sync__wait__x.html',1,'lci::sync_wait_x'],['../dd/d0b/classlci_1_1sync__wait__x.html#a1b82908c8a1e781860e9a95db7916df1',1,'lci::sync_wait_x::sync_wait_x()']]],
-  ['synchronizer_38',['Synchronizer',['../db/d4e/tutorial.html#autotoc_md73',1,'']]]
+  ['support_5ffetch_5fadd_31',['support_fetch_add',['../d4/d7b/structlci_1_1net__context__attr__t.html#abbec96af4f5217b95a2d16d1922670ed',1,'lci::net_context_attr_t']]],
+  ['support_5fputimm_32',['support_putimm',['../d4/d7b/structlci_1_1net__context__attr__t.html#a08d10a3134231c4bea5c43df29ad9e15',1,'lci::net_context_attr_t']]],
+  ['sync_33',['sync',['../d5/dd3/namespacelci.html#a610912d197faa01c2f04666209b814bba63ad9d34f3503826e5f649ae6b7ac92c',1,'lci']]],
+  ['sync_5ftest_34',['sync_test',['../d5/dd3/namespacelci.html#ad05235498477d26522d212f4ea5000cb',1,'lci::sync_test()'],['../de/df4/group__LCI__SYNC__TEST.html',1,'sync_test']]],
+  ['sync_5ftest_5fx_35',['sync_test_x',['../d4/d6a/classlci_1_1sync__test__x.html',1,'lci::sync_test_x'],['../d4/d6a/classlci_1_1sync__test__x.html#aab626d317440f18eff0790defa537407',1,'lci::sync_test_x::sync_test_x()']]],
+  ['sync_5fthreshold_36',['sync_threshold',['../dc/da6/structlci_1_1comp__attr__t.html#a7bb89b4541eed577bd95c5355450f070',1,'lci::comp_attr_t::sync_threshold'],['../d8/d0c/structlci_1_1global__attr__t.html#adef17bef1ab2bf0a06d0ef90d83e6f30',1,'lci::global_attr_t::sync_threshold']]],
+  ['sync_5fwait_37',['sync_wait',['../d5/dd3/namespacelci.html#a420877a3c976eb6a6dd692616e18899d',1,'lci::sync_wait()'],['../d9/dcb/group__LCI__SYNC__WAIT.html',1,'sync_wait']]],
+  ['sync_5fwait_5fx_38',['sync_wait_x',['../dd/d0b/classlci_1_1sync__wait__x.html',1,'lci::sync_wait_x'],['../dd/d0b/classlci_1_1sync__wait__x.html#a1b82908c8a1e781860e9a95db7916df1',1,'lci::sync_wait_x::sync_wait_x()']]],
+  ['synchronizer_39',['Synchronizer',['../db/d4e/tutorial.html#autotoc_md73',1,'']]]
 ];

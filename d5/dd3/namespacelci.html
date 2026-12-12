@@ -319,6 +319,9 @@ Classes</h2></td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d7f/classlci_1_1net__poll__cq__x.html">net_poll_cq_x</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The actual implementation for net_poll_cq.  <a href="../../dc/d7f/classlci_1_1net__poll__cq__x.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/db1/classlci_1_1net__post__fetch__add__x.html">net_post_fetch_add_x</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The actual implementation for net_post_fetch_add.  <a href="../../d2/db1/classlci_1_1net__post__fetch__add__x.html#details">More...</a><br /></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d89/classlci_1_1net__post__get__x.html">net_post_get_x</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The actual implementation for net_post_get.  <a href="../../d8/d89/classlci_1_1net__post__get__x.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -514,6 +517,7 @@ Enumerations</h2></td></tr>
 , <br />
 &#160;&#160;<a class="el" href="../../d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895a3466fab4975481651940ed328aa990e4">net_opcode_t::READ</a>
 , <a class="el" href="../../d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895abb1ca97ec761fc37101737ba0aa2e7c5">net_opcode_t::ERROR</a>
+, <a class="el" href="../../d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895a809117fc53af47f3404ed84b6644f517">net_opcode_t::FETCH_ADD</a>
 <br />
  }</td></tr>
 <tr class="memdesc:ga5738a9cd7c46e12f45e2fbf0fca0b895"><td class="mdescLeft">&#160;</td><td class="mdescRight">The Type of network communication operation codes.  <a href="../../d8/d33/group__LCI__BASIC.html#ga5738a9cd7c46e12f45e2fbf0fca0b895">More...</a><br /></td></tr>
@@ -753,6 +757,8 @@ Functions</h2></td></tr>
 <tr class="separator:a9d4033438e76a686584802f838d45035"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ae7be8fa70b29c2e6ef382a53675d72d5" id="r_ae7be8fa70b29c2e6ef382a53675d72d5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../d2/d46/structlci_1_1error__t.html">error_t</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae7be8fa70b29c2e6ef382a53675d72d5">net_post_get</a> (int rank_in, void *buffer_in, size_t size_in, <a class="el" href="../../d7/d1a/classlci_1_1mr__t.html">mr_t</a> mr_in, uint64_t offset_in, <a class="el" href="../../da/d8d/structlci_1_1rmr__t.html">rmr_t</a> rmr_in)</td></tr>
 <tr class="separator:ae7be8fa70b29c2e6ef382a53675d72d5"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a93cd55010543c6b9d4bc533bc8a5f99c" id="r_a93cd55010543c6b9d4bc533bc8a5f99c"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../d2/d46/structlci_1_1error__t.html">error_t</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a93cd55010543c6b9d4bc533bc8a5f99c">net_post_fetch_add</a> (int rank_in, uint64_t *result_in, <a class="el" href="../../d7/d1a/classlci_1_1mr__t.html">mr_t</a> mr_in, uint64_t value_in, uint64_t offset_in, <a class="el" href="../../da/d8d/structlci_1_1rmr__t.html">rmr_t</a> rmr_in)</td></tr>
+<tr class="separator:a93cd55010543c6b9d4bc533bc8a5f99c"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a02f1b258ca3dced99dceafaf76cf5a02" id="r_a02f1b258ca3dced99dceafaf76cf5a02"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../d9/d1e/structlci_1_1status__t.html">status_t</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a02f1b258ca3dced99dceafaf76cf5a02">post_comm</a> (<a class="el" href="../../d8/d33/group__LCI__BASIC.html#ga635a086b50ac87b41d18063940868cb7">direction_t</a> direction_in, int rank_in, void *local_buffer_in, size_t size_in, <a class="el" href="../../d1/da7/classlci_1_1comp__t.html">comp_t</a> local_comp_in)</td></tr>
 <tr class="separator:a02f1b258ca3dced99dceafaf76cf5a02"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a317a3e10ecb15866dc346abb2fbe4061" id="r_a317a3e10ecb15866dc346abb2fbe4061"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../d9/d1e/structlci_1_1status__t.html">status_t</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a317a3e10ecb15866dc346abb2fbe4061">post_am</a> (int rank_in, void *local_buffer_in, size_t size_in, <a class="el" href="../../d1/da7/classlci_1_1comp__t.html">comp_t</a> local_comp_in, <a class="el" href="../../d8/d33/group__LCI__BASIC.html#gacd46beb25126ebb7bf83b33e6381d6d2">rcomp_t</a> remote_comp_in)</td></tr>
@@ -2897,6 +2903,60 @@ Here is the call graph for this function:</div>
 Here is the call graph for this function:</div>
 <div class="dyncontent">
 <div class="center"><iframe scrolling="no" frameborder="0" src="../../d5/dd3/namespacelci_a5c88c592948ba1dc74cfcce5a1f8491f_cgraph.svg" width="855" height="264"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+
+</div>
+</div>
+<a id="a93cd55010543c6b9d4bc533bc8a5f99c" name="a93cd55010543c6b9d4bc533bc8a5f99c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a93cd55010543c6b9d4bc533bc8a5f99c">&#9670;&#160;</a></span>net_post_fetch_add()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d2/d46/structlci_1_1error__t.html">error_t</a> lci::net_post_fetch_add </td>
+          <td>(</td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>rank_in</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t *</td>          <td class="paramname"><span class="paramname"><em>result_in</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d7/d1a/classlci_1_1mr__t.html">mr_t</a></td>          <td class="paramname"><span class="paramname"><em>mr_in</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>value_in</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>offset_in</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../da/d8d/structlci_1_1rmr__t.html">rmr_t</a></td>          <td class="paramname"><span class="paramname"><em>rmr_in</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><iframe scrolling="no" frameborder="0" src="../../d5/dd3/namespacelci_a93cd55010543c6b9d4bc533bc8a5f99c_cgraph.svg" width="1032" height="680"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 </div>
 
 </div>

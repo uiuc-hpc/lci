@@ -132,7 +132,8 @@ var group__LCI__BASIC =
       [ "lci::net_opcode_t::WRITE", "d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895ad4b9e47f65b6e79b010582f15785867e", null ],
       [ "lci::net_opcode_t::REMOTE_WRITE", "d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895aa302129bc85020632a3c6ef4b3a8f9fb", null ],
       [ "lci::net_opcode_t::READ", "d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895a3466fab4975481651940ed328aa990e4", null ],
-      [ "lci::net_opcode_t::ERROR", "d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895abb1ca97ec761fc37101737ba0aa2e7c5", null ]
+      [ "lci::net_opcode_t::ERROR", "d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895abb1ca97ec761fc37101737ba0aa2e7c5", null ],
+      [ "lci::net_opcode_t::FETCH_ADD", "d8/d33/group__LCI__BASIC.html#gga5738a9cd7c46e12f45e2fbf0fca0b895a809117fc53af47f3404ed84b6644f517", null ]
     ] ],
     [ "lci::reduce_scatter_algorithm_t", "d8/d33/group__LCI__BASIC.html#gaa8f43a876e4e48c4d541773c00e5933a", [
       [ "lci::reduce_scatter_algorithm_t::none", "d8/d33/group__LCI__BASIC.html#ggaa8f43a876e4e48c4d541773c00e5933aa334c4a4c42fdb79d7ebc3e73b517e6f8", null ],
