@@ -155,6 +155,9 @@ class endpoint_impl_t
   virtual error_t post_get_impl(int rank, void* buffer, size_t size, mr_t mr,
                                 uint64_t offset, rmr_t rmr, void* user_context,
                                 bool high_priority) = 0;
+  virtual error_t post_fetch_add_impl(int rank, uint64_t* result, mr_t mr,
+                                      uint64_t value, uint64_t offset,
+                                      rmr_t rmr, void* user_context) = 0;
 
   // wrapper functions
   inline error_t post_sends(int rank, void* buffer, size_t size,

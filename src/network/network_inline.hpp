@@ -170,6 +170,23 @@ inline error_t net_post_get_x::call_impl(int rank, void* buffer, size_t size,
   return ret;
 }
 
+inline error_t net_post_fetch_add_x::call_impl(int rank, uint64_t* result,
+                                               mr_t mr, uint64_t value,
+                                               uint64_t offset, rmr_t rmr,
+                                               runtime_t, device_t,
+                                               endpoint_t endpoint,
+                                               void* user_context) const
+{
+  auto ret = endpoint.p_impl->post_fetch_add_impl(rank, result, mr, value,
+                                                  offset, rmr, user_context);
+  LCI_DBG_Log(LOG_TRACE, "network",
+              "post_fetch_add rank %d result %p mr %p value %lu offset %lu "
+              "rmr %p user_context %p return %s\n",
+              rank, result, mr.get_impl(), value, offset, (void*)rmr.base,
+              user_context, ret.get_str());
+  return ret;
+}
+
 }  // namespace lci
 
 #endif  // LCI_BACKEND_INLINE_HPP

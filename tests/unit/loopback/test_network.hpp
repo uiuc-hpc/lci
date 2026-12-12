@@ -348,4 +348,40 @@ TEST(NETWORK, loopback_get)
   lci::g_runtime_fina();
 }
 
+TEST(NETWORK, loopback_fetch_add)
+{
+  lci::g_runtime_init();
+  if (!lci::get_default_net_context().get_attr_support_fetch_add()) {
+    lci::g_runtime_fina();
+    GTEST_SKIP() << "fetch-add is not supported by the backend.";
+  }
+  auto* target = static_cast<uint64_t*>(malloc(sizeof(uint64_t)));
+  auto* results = static_cast<uint64_t*>(malloc(2 * sizeof(uint64_t)));
+  *target = 5;
+  results[0] = results[1] = 0;
+  lci::mr_t target_mr = lci::register_memory(target, sizeof(uint64_t));
+  lci::mr_t result_mr = lci::register_memory(results, 2 * sizeof(uint64_t));
+  lci::rmr_t rmr = lci::get_rmr(target_mr);
+  const uint64_t values[] = {3, 4};
+  for (int i = 0; i < 2; ++i) {
+    while (
+        lci::net_post_fetch_add_x(0, &results[i], result_mr, values[i], 0, rmr)
+            .user_context(&results[i])()
+            .is_retry())
+      continue;
+    lci::net_status_t status;
+    while (lci::net_poll_cq(1, &status) == 0) continue;
+    ASSERT_EQ(status.opcode, lci::net_opcode_t::FETCH_ADD);
+    ASSERT_EQ(status.user_context, &results[i]);
+  }
+  EXPECT_EQ(results[0], 5);
+  EXPECT_EQ(results[1], 8);
+  EXPECT_EQ(*target, 12);
+  lci::deregister_memory(&target_mr);
+  lci::deregister_memory(&result_mr);
+  free(target);
+  free(results);
+  lci::g_runtime_fina();
+}
+
 }  // namespace test_network
