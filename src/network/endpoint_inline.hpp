@@ -94,6 +94,7 @@ inline error_t endpoint_impl_t::post_puts(int rank, void* buffer, size_t size,
                                           void* user_context, bool allow_retry,
                                           bool force_post)
 {
+  LCI_Assert(size > 0, "Zero-byte puts are not supported\n");
   error_t error;
   if (!force_post && !backlog_queue.is_empty(rank)) {
     error = errorcode_t::retry_backlog;
@@ -126,6 +127,7 @@ inline error_t endpoint_impl_t::post_put(int rank, void* buffer, size_t size,
                                          void* user_context, bool allow_retry,
                                          bool force_post)
 {
+  LCI_Assert(size > 0, "Zero-byte puts are not supported\n");
   error_t error;
   if (!force_post && !backlog_queue.is_empty(rank)) {
     error = errorcode_t::retry_backlog;
@@ -180,6 +182,7 @@ inline error_t endpoint_impl_t::post_putImms(int rank, void* buffer,
                                              void* user_context,
                                              bool allow_retry, bool force_post)
 {
+  LCI_Assert(size > 0, "Zero-byte puts are not supported\n");
   error_t error;
   if (!force_post && !backlog_queue.is_empty(rank)) {
     error = errorcode_t::retry_backlog;
@@ -242,6 +245,7 @@ inline error_t endpoint_impl_t::post_putImm(int rank, void* buffer, size_t size,
                                             void* user_context,
                                             bool allow_retry, bool force_post)
 {
+  LCI_Assert(size > 0, "Zero-byte puts are not supported\n");
   error_t error;
   if (!force_post && !backlog_queue.is_empty(rank)) {
     error = errorcode_t::retry_backlog;
