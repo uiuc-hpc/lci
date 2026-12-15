@@ -267,8 +267,11 @@ inline error_t ofi_endpoint_impl_t::post_puts_impl(int rank, void* buffer,
   LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
   void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::WRITE);
   msg.context = ctx;
-  ssize_t ret = fi_writemsg(ofi_ep, &msg,
-                            FI_INJECT | FI_COMPLETION | FI_DELIVERY_COMPLETE);
+  // Zero-length writes place no data; cxi fails them with
+  // FI_DELIVERY_COMPLETE.
+  ssize_t ret = fi_writemsg(
+      ofi_ep, &msg,
+      FI_INJECT | FI_COMPLETION | (size ? FI_DELIVERY_COMPLETE : 0));
   if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
   LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
   if (ret == FI_SUCCESS)
@@ -307,7 +310,9 @@ inline error_t ofi_endpoint_impl_t::post_put_impl(int rank, void* buffer,
   LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
   void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::WRITE);
   msg.context = ctx;
-  ssize_t ret = fi_writemsg(ofi_ep, &msg, FI_COMPLETION | FI_DELIVERY_COMPLETE);
+  // See post_puts_impl.
+  ssize_t ret = fi_writemsg(ofi_ep, &msg,
+                            FI_COMPLETION | (size ? FI_DELIVERY_COMPLETE : 0));
   if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
   LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
   if (ret == FI_SUCCESS)
