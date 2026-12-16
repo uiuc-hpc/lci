@@ -16,7 +16,9 @@ class RegCache
   explicit RegCache(device_impl_t* dev);
   ~RegCache();
 
-  mr_t get(void* address, size_t size);
+  // With allow_fail, a failed registration returns an empty mr_t instead of
+  // aborting; the failure is not cached.
+  mr_t get(void* address, size_t size, bool allow_fail = false);
   void put(mr_impl_t* mr);
   bool is_valid() const;
 

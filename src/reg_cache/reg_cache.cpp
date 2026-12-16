@@ -51,12 +51,22 @@ class RegCache::impl
   }
   ~impl() { destroy(); }
 
-  mr_t get(void* address, size_t size)
+  mr_t get(void* address, size_t size, bool allow_fail)
   {
     mr_t mr{};
     ucs_rcache_region_t* region = nullptr;
+    // mem_reg_cb receives allow_fail through UCX's arg pointer.
     ucs_status_t st = LCII_ucs_rcache_get(
-        rcache_, address, size, PROT_READ | PROT_WRITE, nullptr, &region);
+        rcache_, address, size, PROT_READ | PROT_WRITE, &allow_fail, &region);
+    if (allow_fail && st != UCS_OK) {
+      // UCX leaves a failed region in its page table without a registration;
+      // the next request over that range registers again, so the failure is
+      // not cached.
+      LCI_Log(LOG_INFO, "reg_cache",
+              "RegCache::get address %p size %lu failed: %d\n", address, size,
+              (int)st);
+      return mr;
+    }
     LCI_Assert(st == UCS_OK && region != nullptr, "UCX rcache get failed: %d\n",
                (int)st);
     auto* entry = reinterpret_cast<rcache_entry_generic_t*>(region);
@@ -148,8 +158,7 @@ class RegCache::impl
 };
 
 ucs_status_t RegCache::impl::mem_reg_cb(void* context, ucs_rcache_t* /*rcache*/,
-                                        void* /*arg*/,
-                                        ucs_rcache_region_t* rregion,
+                                        void* arg, ucs_rcache_region_t* rregion,
                                         uint16_t flags)
 {
   auto* dev = reinterpret_cast<device_impl_t*>(context);
@@ -160,7 +169,10 @@ ucs_status_t RegCache::impl::mem_reg_cb(void* context, ucs_rcache_t* /*rcache*/,
   // while its unmap event is still queued, so the merged registration may
   // fail although the request is valid. Report the failure: UCX then drops
   // the merged regions and retries with the requested range alone.
-  bool allow_fail = flags & UCS_RCACHE_MEM_REG_HIDE_ERRORS;
+  // The caller of RegCache::get may also allow the failure (arg points to
+  // its allow_fail).
+  bool allow_fail = (flags & UCS_RCACHE_MEM_REG_HIDE_ERRORS) ||
+                    (arg && *static_cast<const bool*>(arg));
   // Call backend implementation directly (no wrapper) to avoid recursion
   mr_t mr = dev->register_memory_impl(reinterpret_cast<void*>(start), len,
                                       allow_fail);
@@ -204,9 +216,9 @@ RegCache::~RegCache()
   delete p_;
   p_ = nullptr;
 }
-mr_t RegCache::get(void* address, size_t size)
+mr_t RegCache::get(void* address, size_t size, bool allow_fail)
 {
-  return p_->get(address, size);
+  return p_->get(address, size, allow_fail);
 }
 void RegCache::put(mr_impl_t* mr) { p_->put(mr); }
 bool RegCache::is_valid() const { return p_ && p_->is_valid(); }
@@ -224,7 +236,7 @@ RegCache::RegCache(device_impl_t*)
 
 RegCache::~RegCache() = default;
 
-mr_t RegCache::get(void*, size_t)
+mr_t RegCache::get(void*, size_t, bool)
 {
   LCI_Assert(false, "Registration cache is disabled at compile time");
   return {};

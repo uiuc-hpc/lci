@@ -25,14 +25,17 @@ inline rmr_t mr_impl_t::get_rmr()
  * **********************************************************************************/
 
 inline mr_t register_memory_x::call_impl(void* address, size_t size, runtime_t,
-                                         device_t device) const
+                                         device_t device, bool allow_fail) const
 {
-  mr_t mr = device.p_impl->register_memory(address, size);
+  mr_t mr = device.p_impl->register_memory(address, size, allow_fail);
   return mr;
 }
 
 inline void deregister_memory_x::call_impl(mr_t* mr, runtime_t) const
 {
+  // An empty mr_t, such as a failed registration with allow_fail, has nothing
+  // to deregister.
+  if (mr->is_empty()) return;
   mr->p_impl->deregister();
   mr->p_impl = nullptr;
 }

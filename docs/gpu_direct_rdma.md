@@ -90,6 +90,20 @@ lci::deregister_memory(mr);
 
 Refer to `tests/unit/accelerator` for a complete example of using LCI with GPU Direct RDMA.
 
+Some platforms cannot register every kind of device memory with the network
+(for example, `ibv_reg_mr` fails with `EFAULT` on some allocations). By default
+a failed registration aborts the program. To handle it instead, pass
+`allow_fail`: the returned `mr_t` is then empty on failure, and the caller can
+fall back, for example by copying through registered host memory.
+```cpp
+lci::mr_t mr = lci::register_memory_x(gpu_buffer, size).allow_fail(true)();
+if (mr.is_empty()) {
+  // The network cannot register this buffer: stage it through host memory.
+}
+```
+Deregistering an empty `mr_t` does nothing, and the registration cache does
+not remember a failed registration.
+
 # Notes
 
 - LCI supports both NVIDIA GPUs (CUDA) and AMD GPUs (HIP/ROCm), but they are mutually exclusive at build time.

@@ -45,7 +45,10 @@ class device_impl_t
   // wrapper functions
   endpoint_t alloc_endpoint(endpoint_t::attr_t attr);
   void free_endpoint(endpoint_t endpoint);
-  inline mr_t register_memory(void* buffer, size_t size);
+  // With allow_fail, a failed registration returns an empty mr_t instead of
+  // aborting, and the registration cache does not keep the failure.
+  inline mr_t register_memory(void* buffer, size_t size,
+                              bool allow_fail = false);
   inline void deregister_memory(mr_impl_t* mr);
   inline void destroy_reg_cache();
   inline size_t poll_comp(net_status_t* p_statuses, size_t max_polls);

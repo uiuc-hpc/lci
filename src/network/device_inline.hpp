@@ -58,7 +58,8 @@ inline size_t device_impl_t::post_recvs(void* buffers[], size_t size,
   return n;
 }
 
-inline mr_t device_impl_t::register_memory(void* address, size_t size)
+inline mr_t device_impl_t::register_memory(void* address, size_t size,
+                                           bool allow_fail)
 {
   LCI_PCOUNTER_ADD(net_mr_register, 1);
   mr_t mr;
@@ -74,9 +75,10 @@ inline mr_t device_impl_t::register_memory(void* address, size_t size)
   }
 #endif  // LCI_USE_CUDA
   if (use_reg_cache) {
-    mr = rcache_handle->get(address, size);
+    mr = rcache_handle->get(address, size, allow_fail);
   } else {
-    mr = register_memory_impl(address, size, false);
+    mr = register_memory_impl(address, size, allow_fail);
+    if (mr.is_empty()) return mr;
     mr.p_impl->device = device;
     mr.p_impl->address = address;
     mr.p_impl->size = size;

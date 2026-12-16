@@ -88,11 +88,13 @@ operation(
         optional_arg("device_t", "device", default_value="runtime.get_impl()->default_device", comment="The device to register the memory region."),
         positional_arg("void*", "address", comment="The base address of the memory region to register."),
         positional_arg("size_t", "size", comment="The size of the memory region to register."),
-        return_val("mr_t", "mr", comment="The handler for the registered memory region.")
+        optional_arg("bool", "allow_fail", "false", comment="Whether to return an empty memory region, instead of aborting, when the network cannot register the memory."),
+        return_val("mr_t", "mr", comment="The handler for the registered memory region. With *allow_fail*, it is empty (@ref mr_t::is_empty) if the registration failed.")
     ],
     doc = {
         "in_group": "LCI_MEMORY",
         "brief": "Register a memory region to a device.",
+        "details": "By default a failed registration aborts the program. With *allow_fail*, it returns an empty memory region instead, so that the caller can fall back, for example to a copy through registered host memory. A failed registration is not cached by the registration cache: a later call registers the memory again. Deregistering an empty memory region does nothing.",
     }
 ),
 operation(
