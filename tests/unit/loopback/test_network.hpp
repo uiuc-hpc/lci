@@ -1,6 +1,8 @@
 // Copyright (c) 2025 The LCI Project Authors
 // SPDX-License-Identifier: NCSA
 
+#include <sys/mman.h>
+
 namespace test_network
 {
 TEST(NETWORK, completion_batch_processes_successes_and_all_errors)
@@ -199,6 +201,61 @@ TEST(NETWORK, reg_mem_zero_size)
   lci::rmr_t rmr = lci::get_rmr(mr);
   lci::deregister_memory(&mr);
   free(address);
+  lci::g_runtime_fina();
+}
+
+// allow_fail does not change a registration that succeeds, and deregistering
+// an empty memory region does nothing.
+TEST(NETWORK, reg_mem_allow_fail_success)
+{
+  lci::g_runtime_init();
+  const size_t size = 1024;
+  void* address = malloc(size);
+  lci::mr_t mr = lci::register_memory_x(address, size).allow_fail(true)();
+  ASSERT_FALSE(mr.is_empty());
+  lci::rmr_t rmr = lci::get_rmr(mr);
+  EXPECT_EQ(rmr.base, reinterpret_cast<uintptr_t>(address));
+  lci::deregister_memory(&mr);
+  free(address);
+
+  lci::mr_t empty;
+  lci::deregister_memory(&empty);
+  EXPECT_TRUE(empty.is_empty());
+  lci::g_runtime_fina();
+}
+
+// With allow_fail, a registration the network rejects returns an empty memory
+// region instead of aborting, and the failure is not remembered: once the
+// memory becomes registrable, the same range registers. Memory mapped with
+// PROT_NONE is rejected by backends that pin pages (ibv: EFAULT); software
+// providers such as ofi tcp accept any range, and the test is then skipped.
+TEST(NETWORK, reg_mem_allow_fail)
+{
+  lci::g_runtime_init();
+  const size_t size = 1 << 20;
+  void* address =
+      mmap(nullptr, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  ASSERT_NE(address, MAP_FAILED);
+
+  lci::mr_t mr = lci::register_memory_x(address, size).allow_fail(true)();
+  if (!mr.is_empty()) {
+    lci::deregister_memory(&mr);
+    munmap(address, size);
+    lci::g_runtime_fina();
+    GTEST_SKIP() << "the backend registers PROT_NONE memory";
+  }
+  lci::deregister_memory(&mr);  // empty: nothing to deregister
+
+  // The failure is not cached: a second attempt fails again, and the same
+  // range registers once it is accessible.
+  mr = lci::register_memory_x(address, size).allow_fail(true)();
+  EXPECT_TRUE(mr.is_empty());
+  ASSERT_EQ(mprotect(address, size, PROT_READ | PROT_WRITE), 0);
+  mr = lci::register_memory_x(address, size).allow_fail(true)();
+  EXPECT_FALSE(mr.is_empty());
+  lci::deregister_memory(&mr);
+
+  munmap(address, size);
   lci::g_runtime_fina();
 }
 
