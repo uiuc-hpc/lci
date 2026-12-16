@@ -61,7 +61,7 @@ TEST(COMM_PUT, put)
 
   const int nmsgs_total = util::NITERS_SMALL;
   const size_t max_bcopy_size = lci::get_max_bcopy_size();
-  std::vector<size_t> msg_sizes = {0, 8, max_bcopy_size, max_bcopy_size + 1,
+  std::vector<size_t> msg_sizes = {8, max_bcopy_size, max_bcopy_size + 1,
                                    65536};
   std::vector<int> nthreads = {1, util::NTHREADS};
 

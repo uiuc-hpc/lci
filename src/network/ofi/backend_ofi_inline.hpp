@@ -343,9 +343,8 @@ inline error_t ofi_endpoint_impl_t::post_putImms_impl(
   LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
   void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::WRITE);
   msg.context = ctx;
-  ssize_t ret = fi_writemsg(
-      ofi_ep, &msg,
-      FI_INJECT | FI_COMPLETION | FI_DELIVERY_COMPLETE | FI_REMOTE_CQ_DATA);
+  ssize_t ret =
+      fi_writemsg(ofi_ep, &msg, FI_INJECT | FI_COMPLETION | FI_REMOTE_CQ_DATA);
   if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
   LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
   if (ret == FI_SUCCESS)
@@ -382,8 +381,7 @@ inline error_t ofi_endpoint_impl_t::post_putImm_impl(
   LCI_OFI_CS_TRY_ENTER(LCI_NET_TRYLOCK_SEND, errorcode_t::retry_lock);
   void* ctx = p_ofi_device->wrap_context(user_context, net_opcode_t::WRITE);
   msg.context = ctx;
-  ssize_t ret = fi_writemsg(
-      ofi_ep, &msg, FI_COMPLETION | FI_DELIVERY_COMPLETE | FI_REMOTE_CQ_DATA);
+  ssize_t ret = fi_writemsg(ofi_ep, &msg, FI_COMPLETION | FI_REMOTE_CQ_DATA);
   if (ret != FI_SUCCESS) p_ofi_device->discard_context(ctx);
   LCI_OFI_CS_EXIT(LCI_NET_TRYLOCK_SEND);
   if (ret == FI_SUCCESS)

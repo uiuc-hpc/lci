@@ -124,7 +124,7 @@ operation(
         optional_runtime_args,
         positional_arg("int", "rank", comment="The target rank."),
         positional_arg("void*", "local_buffer", comment="The local buffer base address."),
-        positional_arg("size_t", "size", comment="The message size."),
+        positional_arg("size_t", "size", comment="The message size. Must be greater than 0."),
         positional_arg("comp_t", "local_comp", comment="The local completion object."),
         positional_arg("uintptr_t", "remote_disp", "0", comment="The displacement from the remote buffer base address."),
         positional_arg("rmr_t", "rmr", "RMR_NULL", comment="The remote memory region handle of the remote buffer."),
