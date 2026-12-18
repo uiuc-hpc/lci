@@ -115,6 +115,21 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
       fi_getinfo(FI_VERSION(1, 6), nullptr, nullptr, 0, hints, &all_infos);
   if (ret) {
     int err = ret < 0 ? -ret : ret;
+#if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
+    // GPU builds require FI_HMEM; report it if that is the only thing missing.
+    hints->caps &= ~FI_HMEM;
+    hints->domain_attr->mr_mode &= ~FI_MR_HMEM;
+    if (fi_getinfo(FI_VERSION(1, 6), nullptr, nullptr, 0, hints, &all_infos) ==
+        0) {
+      std::string prov = all_infos->fabric_attr->prov_name;
+      fi_freeinfo(all_infos);
+      LCI_Assert(false,
+                 "No OFI provider supports device memory (FI_HMEM); found %s "
+                 "without it. On a network without GPU support, build LCI "
+                 "with LCI_USE_CUDA=OFF / LCI_USE_HIP=OFF.\n",
+                 prov.c_str());
+    }
+#endif  // LCI_USE_CUDA || LCI_USE_HIP
     if (!attr.device_name.empty()) {
       LCI_Assert(false, "Cannot find OFI device/domain %s: %s\n",
                  attr.device_name.c_str(), fi_strerror(err));
