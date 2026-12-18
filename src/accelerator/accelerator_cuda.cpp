@@ -4,16 +4,6 @@
 #include <cuda.h>
 #include "lci_internal.hpp"
 
-#define CUDA_CHECK(call)                                                \
-  do {                                                                  \
-    cudaError_t err = call;                                             \
-    if (cudaSuccess != err) {                                           \
-      fprintf(stderr, "Cuda failure %s:%d: '%s'\n", __FILE__, __LINE__, \
-              cudaGetErrorString(err));                                 \
-      exit(EXIT_FAILURE);                                               \
-    }                                                                   \
-  } while (0)
-
 #define CU_CHECK(call)                                                  \
   do {                                                                  \
     CUresult result = call;                                             \
@@ -55,14 +45,21 @@ bool check_GPUDirectRDMA_support()
 
   // Check if CUDA supports GPUDirectRDMA
   int is_cuda_support_gdr = 0;
-#if CUDART_VERSION >= 11030
+#if CUDA_VERSION >= 11030
   int driverVersion;
-  CUDACHECK(cudaDriverGetVersion(&driverVersion));
+  CU_CHECK(cuDriverGetVersion(&driverVersion));
   if (driverVersion >= 11030) {
-    int cudaDev;
-    CUDACHECK(cudaGetDevice(&cudaDev));
-    CUDACHECK(cudaDeviceGetAttribute(
-        &is_cuda_support_gdr, cudaDevAttrGPUDirectRDMASupported, cudaDev));
+    CUdevice dev;
+    CU_CHECK(cuDeviceGet(&dev, 0));
+
+    CUresult res = cuDeviceGetAttribute(
+        &is_cuda_support_gdr, CU_DEVICE_ATTRIBUTE_GPU_DIRECT_RDMA_SUPPORTED,
+        dev);
+    if (res != CUDA_SUCCESS) {
+      LCI_Log(LOG_WARN, "cuda",
+              "cuDeviceGetAttribute(GPU_DIRECT_RDMA_SUPPORTED) failed.\n");
+      is_cuda_support_gdr = 0;
+    }
   } else
 #endif
   {
@@ -82,9 +79,9 @@ bool check_dmabuf_support()
   // 1. Check CUDA-level DMA-BUF support
   int is_cuda_support_dmabuf = 0;
 
-#if CUDART_VERSION >= 11070
+#if CUDA_VERSION >= 11070
   int driverVersion;
-  CUDACHECK(cudaDriverGetVersion(&driverVersion));
+  CU_CHECK(cuDriverGetVersion(&driverVersion));
   if (driverVersion >= 11070) {
     CUdevice dev;
     CU_CHECK(cuDeviceGet(&dev, 0));
