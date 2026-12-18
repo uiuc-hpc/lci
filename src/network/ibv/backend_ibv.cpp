@@ -339,18 +339,19 @@ mr_t ibv_device_impl_t::register_memory_impl(void* buffer, size_t size,
 #if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
     }
 #endif  // LCI_USE_CUDA || LCI_USE_HIP
-    if (mr->ibv_mr == nullptr && allow_fail) {
+    if (mr->ibv_mr == nullptr) {
+      int err = errno;
+      delete mr;
+      LCI_Assert(allow_fail,
+                 "register_memory_impl(%p, %lu): Failed to register memory.  "
+                 "Errno: %d (%s)",
+                 (void*)buffer, size, err, strerror(err));
       LCI_Log(LOG_INFO, "mr",
               "register_memory_impl(%p, %lu): Failed to register memory.  "
               "Errno: %d (%s)\n",
-              (void*)buffer, size, errno, strerror(errno));
-      delete mr;
+              (void*)buffer, size, err, strerror(err));
       return mr_t();
     }
-    LCI_Assert(mr->ibv_mr,
-               "register_memory_impl(%p, %lu): Failed to register memory.  "
-               "Errno: %d (%s)",
-               (void*)buffer, size, errno, strerror(errno));
     if (net_context_attr.ibv_prefetch_strategy !=
         attr_ibv_prefetch_strategy_t::none) {
       struct ibv_sge list;

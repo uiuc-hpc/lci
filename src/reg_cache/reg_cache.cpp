@@ -5,6 +5,8 @@
 
 #if LCI_USE_REG_CACHE
 
+#include <exception>
+#include <utility>
 #include "lci_ucx_api.h"
 
 namespace lci
@@ -19,6 +21,10 @@ struct UcxEnvGuard {
 };
 
 size_t UcxEnvGuard::ref_count = 0;
+
+// mem_reg_cb runs inside UCX C code holding the rcache lock, so it must not
+// throw; it stashes the exception here for get() to rethrow.
+thread_local std::exception_ptr mem_reg_exception;
 
 UcxEnvGuard::UcxEnvGuard()
 {
@@ -57,6 +63,8 @@ class RegCache::impl
     ucs_rcache_region_t* region = nullptr;
     ucs_status_t st = LCII_ucs_rcache_get(
         rcache_, address, size, PROT_READ | PROT_WRITE, nullptr, &region);
+    std::exception_ptr e = std::exchange(mem_reg_exception, nullptr);
+    if (st != UCS_OK && e) std::rethrow_exception(e);
     LCI_Assert(st == UCS_OK && region != nullptr, "UCX rcache get failed: %d\n",
                (int)st);
     auto* entry = reinterpret_cast<rcache_entry_generic_t*>(region);
@@ -162,8 +170,14 @@ ucs_status_t RegCache::impl::mem_reg_cb(void* context, ucs_rcache_t* /*rcache*/,
   // the merged regions and retries with the requested range alone.
   bool allow_fail = flags & UCS_RCACHE_MEM_REG_HIDE_ERRORS;
   // Call backend implementation directly (no wrapper) to avoid recursion
-  mr_t mr = dev->register_memory_impl(reinterpret_cast<void*>(start), len,
-                                      allow_fail);
+  mr_t mr;
+  try {
+    mr = dev->register_memory_impl(reinterpret_cast<void*>(start), len,
+                                   allow_fail);
+  } catch (...) {
+    mem_reg_exception = std::current_exception();
+    return UCS_ERR_IO_ERROR;
+  }
   if (mr.is_empty()) return UCS_ERR_IO_ERROR;
   auto* entry = reinterpret_cast<rcache_entry_generic_t*>(rregion);
   entry->mr = mr.p_impl;
