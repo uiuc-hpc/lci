@@ -1,6 +1,8 @@
 // Copyright (c) 2025 The LCI Project Authors
 // SPDX-License-Identifier: NCSA
 
+#include <sys/mman.h>
+
 namespace test_network
 {
 TEST(NETWORK, completion_batch_processes_successes_and_all_errors)
@@ -199,6 +201,38 @@ TEST(NETWORK, reg_mem_zero_size)
   lci::rmr_t rmr = lci::get_rmr(mr);
   lci::deregister_memory(&mr);
   free(address);
+  lci::g_runtime_fina();
+}
+
+// A refused registration throws and leaves LCI (incl. the reg cache) usable.
+TEST(NETWORK, reg_mem_failure_is_recoverable)
+{
+  if (getenv("LCT_ABORT_ON_ASSERT")) GTEST_SKIP() << "asserts abort";
+  lci::g_runtime_init();
+  const size_t size = 1 << 20;
+  void* address =
+      mmap(nullptr, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  ASSERT_NE(address, MAP_FAILED);
+  lci::mr_t mr;
+  try {
+    mr = lci::register_memory(address, size);
+  } catch (const std::runtime_error&) {
+  }
+  if (!mr.is_empty()) {
+    lci::deregister_memory(&mr);
+    munmap(address, size);
+    lci::g_runtime_fina();
+    GTEST_SKIP() << "the backend registers PROT_NONE memory";
+  }
+  // Retry from another thread: a lock leaked by the failure would block it.
+  std::thread([&] {
+    EXPECT_THROW(lci::register_memory(address, size), std::runtime_error);
+  }).join();
+  ASSERT_EQ(mprotect(address, size, PROT_READ | PROT_WRITE), 0);
+  mr = lci::register_memory(address, size);
+  ASSERT_FALSE(mr.is_empty());
+  lci::deregister_memory(&mr);
+  munmap(address, size);
   lci::g_runtime_fina();
 }
 

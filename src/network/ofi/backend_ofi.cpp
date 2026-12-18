@@ -433,6 +433,7 @@ mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size,
       if (err != 0) FI_SAFECALL(fi_close(&ofi_mr->fid));
     }
     if (err != 0) {
+      delete static_cast<ofi_mr_impl_t*>(ret.p_impl);
       LCI_Assert(allow_fail,
                  "register_memory_impl(%p, %lu): Failed to register memory: "
                  "%s\n",
@@ -441,7 +442,6 @@ mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size,
               "register_memory_impl(%p, %lu): Failed to register memory: "
               "%s\n",
               buffer, size, fi_strerror(err < 0 ? -err : err));
-      delete static_cast<ofi_mr_impl_t*>(ret.p_impl);
       return mr_t();
     }
   }
