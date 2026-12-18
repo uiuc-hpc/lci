@@ -101,13 +101,6 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
   // LCI needs at least the 32-bit immediate in the CQ data. psm2 lists a
   // variant without CQ data (its 64-bit tag layout) first; skip it.
   hints->domain_attr->cq_data_size = sizeof(net_imm_data_t);
-#if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
-#ifndef FI_HMEM
-#error "The current libfabric version does not have GPU support"
-#endif  // FI_HMEM
-  hints->caps |= FI_HMEM;
-  hints->domain_attr->mr_mode |= FI_MR_HMEM;
-#endif  // LCI_USE_CUDA || LCI_USE_HIP
 
   // Create ofi_info.
   struct fi_info* all_infos;
@@ -156,6 +149,26 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
     fi_freeinfo(all_infos);
     return 0;
   };
+#if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
+#ifndef FI_HMEM
+#error "The current libfabric version does not have GPU support"
+#endif  // FI_HMEM
+  // Whether device memory can be registered is a property of the provider
+  // chosen above, not a criterion for choosing one. Asking for FI_HMEM in the
+  // first query narrows the list to providers that support it: where only shm
+  // does (an AWS g4dn without EFA), LCI would pick shm and never reach another
+  // node. FI_HMEM needs FI_MR_HMEM in mr_mode as well.
+  hints->domain_attr->mr_mode |= FI_MR_HMEM;
+  ret = requery(FI_HMEM);
+  can_register_device_memory = ret == 0;
+  if (!can_register_device_memory) {
+    hints->domain_attr->mr_mode &= ~FI_MR_HMEM;
+    LCI_Log(LOG_INFO, "ofi",
+            "Provider %s cannot register device memory (%s); registering a "
+            "device buffer will fail\n",
+            ofi_info->fabric_attr->prov_name, fi_strerror(-ret));
+  }
+#endif  // LCI_USE_CUDA || LCI_USE_HIP
   attr.support_fetch_add = requery(FI_ATOMIC) == 0;
   // The CQ data carries the sender's rank in its upper 32 bits. With less
   // than 8 bytes (psm2 has 4), take the rank from FI_SOURCE instead: ask the
@@ -274,6 +287,7 @@ ofi_device_impl_t::ofi_device_impl_t(net_context_t context_,
   ofi_domain_attr = p_ofi_context->ofi_info->domain_attr;
   use_op_ctx = p_ofi_context->use_op_ctx;
   rank_from_src = p_ofi_context->rank_from_src;
+  can_register_device_memory = p_ofi_context->can_register_device_memory;
   // Create domain.
   FI_SAFECALL(fi_domain(p_ofi_context->ofi_fabric, p_ofi_context->ofi_info,
                         &ofi_domain, nullptr));
@@ -407,6 +421,20 @@ mr_t ofi_device_impl_t::register_memory_impl(void* buffer, size_t size,
 #if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
   ret.get_impl()->acc_attr = accelerator::get_buffer_attr(buffer);
   if (ret.get_impl()->acc_attr.type == accelerator::buffer_type_t::DEVICE) {
+    if (!can_register_device_memory) {
+      // The provider was opened without FI_HMEM; it would treat the device
+      // pointer as host memory or fail with an unrelated error.
+      LCI_Assert(allow_fail,
+                 "register_memory_impl(%p, %lu): the OFI provider cannot "
+                 "register device memory (no FI_HMEM)\n",
+                 buffer, size);
+      LCI_Log(LOG_INFO, "mr",
+              "register_memory_impl(%p, %lu): the OFI provider cannot "
+              "register device memory (no FI_HMEM)\n",
+              buffer, size);
+      delete static_cast<ofi_mr_impl_t*>(ret.p_impl);
+      return mr_t();
+    }
 #ifdef LCI_USE_CUDA
     mr_attr.iface = FI_HMEM_CUDA;
     mr_attr.device.cuda = ret.get_impl()->acc_attr.device;
