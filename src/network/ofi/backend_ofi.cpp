@@ -115,12 +115,20 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
       fi_getinfo(FI_VERSION(1, 6), nullptr, nullptr, 0, hints, &all_infos);
   if (ret) {
     int err = ret < 0 ? -ret : ret;
+#if defined(LCI_USE_CUDA) || defined(LCI_USE_HIP)
+    const char* hint =
+        " [GPU builds require an OFI provider with FI_HMEM; on a network "
+        "without GPU support, build LCI with LCI_USE_CUDA=OFF / "
+        "LCI_USE_HIP=OFF]";
+#else
+    const char* hint = "";
+#endif  // LCI_USE_CUDA || LCI_USE_HIP
     if (!attr.device_name.empty()) {
-      LCI_Assert(false, "Cannot find OFI device/domain %s: %s\n",
-                 attr.device_name.c_str(), fi_strerror(err));
+      LCI_Assert(false, "Cannot find OFI device/domain %s: %s%s\n",
+                 attr.device_name.c_str(), fi_strerror(err), hint);
     } else {
-      LCI_Assert(false, "err : %s (%s:%d)\n", fi_strerror(err), __FILE__,
-                 __LINE__);
+      LCI_Assert(false, "err : %s (%s:%d)%s\n", fi_strerror(err), __FILE__,
+                 __LINE__, hint);
     }
   }
   // According to the libfabric documentation, fi_getinfo call should
