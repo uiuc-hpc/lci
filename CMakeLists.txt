@@ -291,16 +291,6 @@ if(NOT LCI_WITH_LCT_ONLY)
       0x7FFFFFFF
       CACHE STRING "Default single low-level message max size")
 
-  # papi
-  find_package(PAPI)
-  option(LCI_USE_PAPI "Use PAPI to collect hardware counters" ${PAPI_FOUND})
-  if(LCI_USE_PAPI)
-    if(NOT PAPI_FOUND)
-      message(FATAL_ERROR "LCI_USE_PAPI is enabled but papi is not found")
-    endif()
-    lci_link_package(LCI PRIVATE Papi::papi PACKAGE PAPI)
-  endif()
-
   # ############################################################################
   mark_as_advanced(
     LCI_CONFIG_USE_ALIGNED_ALLOC

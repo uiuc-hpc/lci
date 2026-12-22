@@ -93,8 +93,12 @@ class Lci(CMakePackage):
 
     variant("debug", default=False, description="Enable the debug mode")
     variant("pcounter", default=False, description="Enable the performance counters")
+    # LCI 2 has no PAPI support
     variant(
-        "papi", default=False, description="Enable the PAPI plugin to collect hardware counters"
+        "papi",
+        default=False,
+        when="@:1",
+        description="Enable the PAPI plugin to collect hardware counters",
     )
     variant("tcmalloc", default=True, description="Enable tcmalloc for memory management")
 
@@ -159,9 +163,12 @@ class Lci(CMakePackage):
             self.define_from_variant("LCI_WITH_DOC", "docs"),
             self.define_from_variant("LCI_DEBUG", "debug"),
             self.define_from_variant("LCI_USE_PERFORMANCE_COUNTER", "pcounter"),
-            self.define_from_variant("LCI_USE_PAPI", "papi"),
             self.define_from_variant("LCI_USE_TCMALLOC", "tcmalloc"),
         ]
+
+        # Up to 2.0.0-beta.1, LCI_USE_PAPI defaults to whether PAPI is found
+        if self.spec.satisfies("@:2.0.0-beta.1"):
+            args.append(self.define("LCI_USE_PAPI", self.spec.satisfies("+papi")))
 
         if not self.spec.satisfies("bootstrap=auto"):
             if self.spec.satisfies("bootstrap=cray"):
