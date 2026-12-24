@@ -108,6 +108,8 @@ class ofi_net_context_impl_t : public lci::net_context_impl_t
   // immediate, so the rank comes from FI_SOURCE (with an FI_AV_TABLE, the
   // source fi_addr is the rank)
   bool rank_from_src;
+  // The chosen provider and domain accept FI_HMEM (CUDA/HIP builds only)
+  bool can_register_device_memory = false;
 };
 
 class ofi_device_impl_t : public lci::device_impl_t
@@ -136,6 +138,7 @@ class ofi_device_impl_t : public lci::device_impl_t
   std::vector<fi_addr_t> peer_addrs;
   bool use_op_ctx;
   bool rank_from_src;
+  bool can_register_device_memory;
 
   void* wrap_context(void* user_context, net_opcode_t opcode)
   {
