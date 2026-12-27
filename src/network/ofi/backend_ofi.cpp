@@ -52,6 +52,38 @@ struct fi_info* select_info(struct fi_info* ofi_info,
   }
   return first_match;
 }
+
+// Keep all provider- and version-specific checks for put with immediate here.
+bool provider_supports_putimm(const struct fi_info* ofi_info,
+                              const std::string& requested_provider_name)
+{
+  const uint32_t version = fi_version();
+  const std::string prov_name = ofi_info->fabric_attr->prov_name;
+  if (prov_name == "cxi") {
+    // cxi accepts FI_REMOTE_CQ_DATA on fi_writemsg since libfabric 2.7.
+    // RMA CQ data on cxi requires provider keys.
+    const char* enable_writedata = getenv("FI_CXI_ENABLE_WRITEDATA");
+    return requested_provider_name == "cxi" && enable_writedata != nullptr &&
+           strcmp(enable_writedata, "1") == 0 &&
+           FI_VERSION_GE(version, FI_VERSION(2, 7)) &&
+           ofi_info->domain_attr->cq_data_size >= sizeof(net_imm_data_t) &&
+           (ofi_info->domain_attr->mr_mode & FI_MR_PROV_KEY);
+  }
+  if (prov_name == "tcp" || prov_name.rfind("tcp;", 0) == 0) {
+    // 1.13.0 and 1.13.1 report the CQ data of remote writes as 0. fi_version()
+    // has no patch level, so 1.13.2, which has the fix, is excluded too.
+    if (FI_VERSION_LT(version, FI_VERSION(1, 12)) ||
+        (FI_MAJOR(version) == 1 && FI_MINOR(version) == 13)) {
+      LCI_Warn(
+          "The TCP provider in libfabric < 1.12 and 1.13.x has issues with put "
+          "with signal; LCI will use a slower fallback. Please consider "
+          "upgrading libfabric to >= 1.14 or switch to another provider by "
+          "setting the env variable LCI_ATTR_OFI_PROVIDER_NAME.\n");
+      return false;
+    }
+  }
+  return true;
+}
 }  // namespace
 
 bool ofi_net_context_impl_t::check_availability()
@@ -69,15 +101,6 @@ bool ofi_net_context_impl_t::check_availability()
 ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
     : net_context_impl_t(runtime_, attr_)
 {
-  uint32_t v = fi_version();
-  int major = FI_MAJOR(v);
-  int minor = FI_MINOR(v);
-  // cxi accepts FI_REMOTE_CQ_DATA on fi_writemsg since libfabric 2.7.
-  const char* cxi_enable_writedata = getenv("FI_CXI_ENABLE_WRITEDATA");
-  bool cxi_writedata_requested = attr.ofi_provider_name == "cxi" &&
-                                 cxi_enable_writedata != nullptr &&
-                                 strcmp(cxi_enable_writedata, "1") == 0 &&
-                                 (major > 2 || (major == 2 && minor >= 7));
   char* prov_name_hint = dup_string_or_null(attr.ofi_provider_name);
   char* device_name_hint = dup_string_or_null(attr.device_name);
   struct fi_info* hints;
@@ -238,25 +261,8 @@ ofi_net_context_impl_t::ofi_net_context_impl_t(runtime_t runtime_, attr_t attr_)
         "warning by `export LCI_MAX_SINGLE_MESSAGE_SIZE=%lu`\n",
         attr.max_msg_size, attr.max_msg_size);
   }
-  // Check put with immediate support.
-  attr.support_putimm = true;
-  std::string prov_name = ofi_info->fabric_attr->prov_name;
-  if (prov_name == "cxi") {
-    // RMA CQ data on cxi requires provider keys.
-    attr.support_putimm =
-        cxi_writedata_requested &&
-        ofi_info->domain_attr->cq_data_size >= sizeof(net_imm_data_t) &&
-        (ofi_info->domain_attr->mr_mode & FI_MR_PROV_KEY);
-  } else if (prov_name == "tcp" || prov_name.rfind("tcp;", 0) == 0) {
-    if (major < 1 || (major == 1 && minor < 12)) {
-      LCI_Warn(
-          "TCP provider with libfabric < 1.12 has issues with small-size put "
-          "with signal. Please consider upgrading libfabric to >= 1.12 or "
-          "switch to another provider by setting the env variable "
-          "LCI_OFI_PROVIDER_HINT_DEFAULT.\n");
-      attr.support_putimm = false;
-    }
-  }
+  attr.support_putimm =
+      provider_supports_putimm(ofi_info, attr.ofi_provider_name);
 }
 
 ofi_net_context_impl_t::~ofi_net_context_impl_t()
