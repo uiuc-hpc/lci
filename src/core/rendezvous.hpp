@@ -132,6 +132,7 @@ inline void handle_rdv_rts_common(runtime_t runtime, endpoint_t endpoint,
     // set rdv_ctx->data size(s) based on rts->size
     LCI_Assert(rdv_ctx->size >= rts->size, "");
     rdv_ctx->size = rts->size;
+    rdv_ctx->set_transfer_endpoint(endpoint);
   }
   rdv_ctx->tag = rts->tag;
   rdv_ctx->rank = packet->local_context.rank;
@@ -209,6 +210,7 @@ inline void handle_rdv_rtr(runtime_t runtime, endpoint_t endpoint,
   const size_t max_single_msg_size = net_context.get_attr_max_msg_size();
   rtr_msg_t* rtr = reinterpret_cast<rtr_msg_t*>(packet->get_payload_address());
   internal_context_t* rdv_ctx = (internal_context_t*)rtr->send_ctx;
+  rdv_ctx->set_transfer_endpoint(endpoint);
 
   auto ectx = new internal_context_extended_t;
   ectx->internal_ctx = rdv_ctx;

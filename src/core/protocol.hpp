@@ -30,12 +30,13 @@ enum imm_data_msg_type_t {
  */
 struct packet_t;
 struct alignas(LCI_CACHE_LINE) internal_context_t {
-  // 68 bytes, 3 bit
+  // 76 bytes, 4 bit
   // is_extended has to be the first bit (be the same as internal_context_t)
   bool is_extended : 1;  // 1 bit
  private:
-  bool mr_on_the_fly : 1;      // 1 bit
-  bool is_user_posted_op : 1;  // 1 bit
+  bool mr_on_the_fly : 1;          // 1 bit
+  bool is_user_posted_op : 1;      // 1 bit
+  bool has_transfer_endpoint : 1;  // 1 bit
  public:
   int rank;                            // 4 bytes
   comp_t comp;                         // 8 bytes
@@ -45,6 +46,7 @@ struct alignas(LCI_CACHE_LINE) internal_context_t {
   void* user_context = nullptr;        // 8 bytes
   packet_t* packet_to_free = nullptr;  // 8 bytes
   endpoint_t endpoint;                 // 8 bytes
+  endpoint_t transfer_endpoint;        // 8 bytes
   mr_t mr;                             // 8 bytes
 
  public:
@@ -52,6 +54,7 @@ struct alignas(LCI_CACHE_LINE) internal_context_t {
       : is_extended(false),
         mr_on_the_fly(false),
         is_user_posted_op(false),
+        has_transfer_endpoint(false),
         rank(-1),
         comp(COMP_NULL),
         tag(0),
@@ -68,6 +71,16 @@ struct alignas(LCI_CACHE_LINE) internal_context_t {
     is_user_posted_op = true;
     endpoint = ep;
     endpoint.get_impl()->add_pending_ops();
+  }
+
+  // The transfer may run on another device than the one the operation was
+  // posted on. Neither is drained before the operation completes.
+  void set_transfer_endpoint(endpoint_t ep)
+  {
+    if (ep.get_impl()->device == endpoint.get_impl()->device) return;
+    has_transfer_endpoint = true;
+    transfer_endpoint = ep;
+    transfer_endpoint.get_impl()->add_pending_ops();
   }
 
   bool is_user_posted_operation() const { return is_user_posted_op; }
