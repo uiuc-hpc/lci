@@ -314,8 +314,8 @@ TEST(RDV_MR, sendrecv_pending_on_both_devices)
         post_recv();
       }
 
-      // The transfer runs on the device where the RTS meets the receive.
-      lci::device_t transfer_device = recv_first ? send_device : recv_device;
+      // The rendezvous continues on the device where the RTS meets the receive.
+      lci::device_t rdv_device = recv_first ? send_device : recv_device;
       lci::device_t other_device = recv_first ? recv_device : send_device;
       lci::comp_t other_cq = recv_first ? recv_cq : send_cq;
       int64_t max_pending = 0;
@@ -323,8 +323,7 @@ TEST(RDV_MR, sendrecv_pending_on_both_devices)
           [&]() {
             if (lci::cq_pop(other_cq).is_done()) return true;
             EXPECT_EQ(get_pending_ops(other_device), 1);
-            max_pending =
-                std::max(max_pending, get_pending_ops(transfer_device));
+            max_pending = std::max(max_pending, get_pending_ops(rdv_device));
             return false;
           },
           send_device);
