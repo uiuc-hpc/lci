@@ -17,6 +17,9 @@ inline internal_context_t::~internal_context_t()
   if (is_user_posted_op) {
     endpoint.get_impl()->sub_pending_ops();
   }
+  if (has_rdv_endpoint) {
+    rdv_endpoint.get_impl()->sub_pending_ops();
+  }
 }
 }  // namespace lci
 

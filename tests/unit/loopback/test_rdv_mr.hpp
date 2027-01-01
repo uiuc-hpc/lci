@@ -270,6 +270,79 @@ TEST(RDV_MR, sendrecv_user_mr_other_device)
   lci::g_runtime_fina();
 }
 
+TEST(RDV_MR, sendrecv_pending_on_both_devices)
+{
+  lci::g_runtime_init();
+  const int rank = lci::get_rank_me();
+  const size_t size = lci::get_max_bcopy_size() + 1024;
+  constexpr lci::tag_t tag = 0x2b;
+  auto get_pending_ops = [](lci::device_t device) {
+    lci::endpoint_t default_ep = device.get_impl()->default_endpoint;
+    lci::endpoint_t progress_ep = device.get_impl()->progress_endpoint;
+    int64_t n = default_ep.get_impl()->get_pending_ops();
+    if (!(progress_ep == default_ep))
+      n += progress_ep.get_impl()->get_pending_ops();
+    return n;
+  };
+  {
+    lci::device_t recv_device = default_device();
+    lci::device_t send_device = alloc_second_device();
+    for (bool recv_first : {true, false}) {
+      std::vector<char> send_buf(size, 's'), recv_buf(size, 'r');
+      auto* engine = new counting_engine_t;
+      engine->register_rhandler(lci::get_g_runtime());
+      lci::matching_engine_t matching_engine(engine);
+      lci::comp_t send_cq = lci::alloc_cq();
+      lci::comp_t recv_cq = lci::alloc_cq();
+      auto post_recv = [&]() {
+        EXPECT_TRUE(lci::post_recv_x(rank, recv_buf.data(), size, tag, recv_cq)
+                        .device(recv_device)
+                        .matching_engine(matching_engine)()
+                        .is_posted());
+      };
+      if (recv_first) post_recv();
+      lci::status_t status = post_until_not_retry(
+          [&]() {
+            return lci::post_send_x(rank, send_buf.data(), size, tag, send_cq)
+                .device(send_device)
+                .matching_engine(matching_engine)();
+          },
+          send_device);
+      EXPECT_TRUE(status.is_posted());
+      if (!recv_first) {
+        wait_until([&]() { return engine->nsends_queued == 1; }, send_device);
+        post_recv();
+      }
+
+      // The rendezvous continues on the device where the RTS meets the receive.
+      lci::device_t rdv_device = recv_first ? send_device : recv_device;
+      lci::device_t other_device = recv_first ? recv_device : send_device;
+      lci::comp_t other_cq = recv_first ? recv_cq : send_cq;
+      int64_t max_pending = 0;
+      wait_until(
+          [&]() {
+            if (lci::cq_pop(other_cq).is_done()) return true;
+            EXPECT_EQ(get_pending_ops(other_device), 1);
+            max_pending = std::max(max_pending, get_pending_ops(rdv_device));
+            return false;
+          },
+          send_device);
+      EXPECT_EQ(max_pending, 2);
+      EXPECT_TRUE(
+          wait_cq(recv_first ? send_cq : recv_cq, send_device).is_done());
+      EXPECT_EQ(get_pending_ops(send_device), 0);
+      EXPECT_EQ(get_pending_ops(recv_device), 0);
+      EXPECT_EQ(recv_buf, send_buf);
+
+      lci::free_comp(&recv_cq);
+      lci::free_comp(&send_cq);
+      lci::free_matching_engine(&matching_engine);
+    }
+    lci::free_device(&send_device);
+  }
+  lci::g_runtime_fina();
+}
+
 TEST(RDV_MR, am_send_uses_user_mr)
 {
   lci::g_runtime_init();
